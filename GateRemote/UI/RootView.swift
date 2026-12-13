@@ -39,7 +39,7 @@ struct RootView: View {
         .sheet(isPresented: $showAI) {
             AiChatView(model: model, chat: ai)
         }
-        .onAppear { ai.attach(model: model) }
+        .onAppear { ai.attach(model) }
     }
 
     @ViewBuilder
