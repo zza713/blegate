@@ -7,6 +7,7 @@ struct DebugView: View {
     @State private var hexInput = "01 00"
     @State private var writeType: GateWriteType = .withResponse
     @State private var showWizard = false
+    @State private var showTrialWrite = false
 
     private var targetHint: String {
         guard let row = model.gattRows.first(where: { $0.writable }) ?? model.gattRows.first else {
@@ -26,6 +27,15 @@ struct DebugView: View {
                 Text("向导只做**只读**枚举：列出广播字段、GATT 服务 / 特征 / properties，用来生成候选档案。它不会向任何特征写数据，也不会干扰别人的设备。")
                     .font(.footnote)
                     .foregroundColor(.secondary)
+
+                Button {
+                    showTrialWrite = true
+                } label: {
+                    Label("一键试写：挨个试候选开闸字节", systemImage: "wand.and.stars")
+                }
+                Text("自动化的一键试写：挑出可写特征，挨个写候选字节；闸机动了你就点「开了」，它立刻停并记住这条。和上面那个向导不同，这一步**会写数据**，只写你自己的设备。")
+                    .font(.footnote)
+                    .foregroundColor(.orange)
             }
 
             Section {
@@ -74,6 +84,9 @@ struct DebugView: View {
         .listStyle(.insetGrouped)
         .sheet(isPresented: $showWizard) {
             EnumWizardView(model: model)
+        }
+        .sheet(isPresented: $showTrialWrite) {
+            TrialWriteView(model: model)
         }
     }
 }

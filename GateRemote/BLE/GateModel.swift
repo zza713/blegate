@@ -301,6 +301,40 @@ final class GateModel: NSObject, ObservableObject {
         return true
     }
 
+    // MARK: - 一键试写向导用的接口
+
+    /// 当前可写特征（properties 里带 write 或 writeWithoutResponse）。
+    var writableRows: [GattRow] {
+        gattRows.filter { $0.writable }
+    }
+
+    /// 向导用：如果还没枚举到特征，主动触发一次服务发现（已枚举过就不重复请求）。
+    func requestDiscovery() {
+        guard isConnected, let peripheral = peripheral, gattRows.isEmpty else { return }
+        log.add("INFO", "重新枚举服务与特征（试写向导请求）", device: peripheral.identifier.uuidString)
+        peripheral.discoverServices(nil)
+    }
+
+    /// 向导用：把候选字节写到指定特征上（含能力校验与超时兜底），复用统一的写入机制。
+    @discardableResult
+    func writeTrial(_ data: Data, to row: GattRow, type: GateWriteType, completion: ((Bool) -> Void)? = nil) -> Bool {
+        guard isConnected, let peripheral = peripheral else {
+            notify("请先连接设备")
+            completion?(false)
+            return false
+        }
+        guard row.writable else {
+            log.add("ERR", "特征不可写：\(row.charUuid)")
+            notify("该特征不支持写入")
+            completion?(false)
+            return false
+        }
+
+        log.add("TX", "试写 \(Hex.format(data)) → \(row.charUuid)", device: peripheral.identifier.uuidString)
+        write(data, to: row.characteristic, type: type, completion: completion)
+        return true
+    }
+
     private func findCharacteristic(service: String, characteristic: String) -> CBCharacteristic? {
         let serviceKey = service.uppercased()
         let charKey = characteristic.uppercased()

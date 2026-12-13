@@ -5,6 +5,7 @@ struct ConsoleView: View {
     @ObservedObject var model: GateModel
 
     @State private var showCommandEditor = false
+    @State private var showTrialWrite = false
     @State private var remarkTarget: BleDevice?
     @State private var remarkText = ""
 
@@ -74,6 +75,17 @@ struct ConsoleView: View {
             }
 
             Section {
+                Button {
+                    showTrialWrite = true
+                } label: {
+                    Label("一键试写：自动找开闸指令", systemImage: "wand.and.stars")
+                }
+                Text("连上道闸后点一下：自动挑可写特征 → 挨个试常见开闸字节 → 你看到闸机动了就点「开了」，它立刻停下、记住这条，还能一键设为这里的开闸指令。")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
+            }
+
+            Section {
                 if model.devices.isEmpty {
                     Text(model.isScanning ? "正在扫描，稍等设备出现…" : "还没扫到设备，打开上面的「蓝牙扫描」开关")
                         .font(.footnote)
@@ -97,6 +109,9 @@ struct ConsoleView: View {
         .listStyle(.insetGrouped)
         .sheet(isPresented: $showCommandEditor) {
             CommandEditorView(model: model)
+        }
+        .sheet(isPresented: $showTrialWrite) {
+            TrialWriteView(model: model)
         }
         .alert("设备备注", isPresented: Binding(
             get: { remarkTarget != nil },

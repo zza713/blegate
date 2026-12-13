@@ -11,6 +11,8 @@ final class PrefsStore {
         static let smart = "blegate.smart"
         static let identify = "blegate.identify"
         static let lastAutoAttempt = "blegate.lastAutoAttempt"
+        static let trialCandidates = "blegate.trialCandidates"
+        static let trialHit = "blegate.trialHit"
     }
 
     private let defaults: UserDefaults
@@ -104,6 +106,25 @@ final class PrefsStore {
                 defaults.removeObject(forKey: Key.lastAutoAttempt)
             }
         }
+    }
+
+    // MARK: - 一键试写（候选指令与试出来的结果）
+
+    func trialCandidates() -> [TrialCandidate] {
+        decode([TrialCandidate].self, from: Key.trialCandidates) ?? []
+    }
+
+    func saveTrialCandidates(_ list: [TrialCandidate]) {
+        encode(list, to: Key.trialCandidates)
+    }
+
+    /// 上次试出来能开闸的那条（服务 / 特征 UUID + 写入方式 + 字节），没试出过就是 nil。
+    func trialHit() -> TrialHit? {
+        decode(TrialHit.self, from: Key.trialHit)
+    }
+
+    func saveTrialHit(_ hit: TrialHit) {
+        encode(hit, to: Key.trialHit)
     }
 
     // MARK: - 编解码

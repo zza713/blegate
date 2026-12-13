@@ -34,6 +34,8 @@
 		709C522A2608E81EF68070F0 /* LogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 531A5A3058F4A15BF14A813A /* LogView.swift */; };
 		5C1753B956E8C13FB039F240 /* AiChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C73216EEE374D828A334C4D /* AiChatView.swift */; };
 		753FCE4B2815DDE59E41121E /* EnumWizardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27FDD7872CCDC8E7BF0B63EE /* EnumWizardView.swift */; };
+		475118A049FC678EBE2F16D1 /* TrialWriteWizard.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC9E10A702DC12D1B3C99002 /* TrialWriteWizard.swift */; };
+		F442FAED0F79C28DB95A7E7E /* TrialWriteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60A6A572C6E7A3FEB8678684 /* TrialWriteView.swift */; };
 		A28699F78006951F2224CC78 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 250F134C62D4DE9805C96B15 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -65,6 +67,8 @@
 		531A5A3058F4A15BF14A813A /* LogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogView.swift; sourceTree = "<group>"; };
 		9C73216EEE374D828A334C4D /* AiChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiChatView.swift; sourceTree = "<group>"; };
 		27FDD7872CCDC8E7BF0B63EE /* EnumWizardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnumWizardView.swift; sourceTree = "<group>"; };
+		60A6A572C6E7A3FEB8678684 /* TrialWriteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrialWriteView.swift; sourceTree = "<group>"; };
+		DC9E10A702DC12D1B3C99002 /* TrialWriteWizard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrialWriteWizard.swift; sourceTree = "<group>"; };
 		250F134C62D4DE9805C96B15 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		17685F76386C76CB82EED733 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		56B3F0CCABE589D3FFE85A02 /* GateRemote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GateRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -141,6 +145,7 @@
 			children = (
 				AB881183EE9F2A1B46F0091C /* GattRow.swift */,
 				6669C1233543D74DED67C122 /* GateModel.swift */,
+				DC9E10A702DC12D1B3C99002 /* TrialWriteWizard.swift */,
 			);
 			path = BLE;
 			sourceTree = "<group>";
@@ -177,6 +182,7 @@
 				531A5A3058F4A15BF14A813A /* LogView.swift */,
 				9C73216EEE374D828A334C4D /* AiChatView.swift */,
 				27FDD7872CCDC8E7BF0B63EE /* EnumWizardView.swift */,
+				60A6A572C6E7A3FEB8678684 /* TrialWriteView.swift */,
 			);
 			path = UI;
 			sourceTree = "<group>";
@@ -278,6 +284,8 @@
 				709C522A2608E81EF68070F0 /* LogView.swift in Sources */,
 				5C1753B956E8C13FB039F240 /* AiChatView.swift in Sources */,
 				753FCE4B2815DDE59E41121E /* EnumWizardView.swift in Sources */,
+				475118A049FC678EBE2F16D1 /* TrialWriteWizard.swift in Sources */,
+				F442FAED0F79C28DB95A7E7E /* TrialWriteView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
