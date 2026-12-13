@@ -24,7 +24,7 @@ jobs:
           swift --version
           uname -m
 
-      - name: Check project (fallback: XcodeGen)
+      - name: "Check project (fallback: XcodeGen)"
         id: project
         run: |
           set -uo pipefail
