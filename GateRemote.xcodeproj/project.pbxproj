@@ -1,0 +1,465 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		80FD56EFB0622F46F334ED76 /* GateRemoteApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05192BC0B23FE198CF9E306F /* GateRemoteApp.swift */; };
+		D8788D28F40EC883D3EA9353 /* Hex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 598413FDF3E8A29065E9575B /* Hex.swift */; };
+		82761136723518A66012A212 /* RssiTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6265B53247BB6AEC35E5B40 /* RssiTracker.swift */; };
+		5E3B41781EE79EFB6E0CED23 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 291FF6735537CB893D36AB0E /* Keychain.swift */; };
+		FD97798C84A7B6A9349B287D /* SignalIdentifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6758D434C15C1A18919DE6BE /* SignalIdentifier.swift */; };
+		D96A33EAE16E0EA44B0B99B4 /* SimulationSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CE52C4F118C377A2628911D /* SimulationSource.swift */; };
+		F8D334A12F33C21BDB19909A /* BleDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D67084AAD0167D3EBF2092D /* BleDevice.swift */; };
+		2B94ECA9227CC71C5625A60F /* TargetProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3A735A8BAFC7982D0B09E36 /* TargetProfile.swift */; };
+		18AF8F5EB441AB5930119660 /* CommandSpec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BD724D1B295EE1901D32BC4 /* CommandSpec.swift */; };
+		74A81E7C37F83D79F5ECAEDA /* Configs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 548BB845989D7377A0195E28 /* Configs.swift */; };
+		87052CB7A566956E484B3BB7 /* GattRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB881183EE9F2A1B46F0091C /* GattRow.swift */; };
+		2B1FABA1ABC430D4BACBDC70 /* GateModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6669C1233543D74DED67C122 /* GateModel.swift */; };
+		84C18670B823170469095641 /* LogBus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 431F6BE5606BD986923BA916 /* LogBus.swift */; };
+		F2D47AFE2987FCE6B7760770 /* PrefsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A73B6033039128EBEDA04F7 /* PrefsStore.swift */; };
+		D8691D35AE12C58ACBC5A5C7 /* AiModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 325E35E00C441A069893DD7F /* AiModels.swift */; };
+		87D011838788EDE0A3A079FB /* AiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A09CD6D335B1022DD91B7852 /* AiClient.swift */; };
+		E1CC28B6041C7CBEE8996A39 /* AiContextBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D63573A17BEA08236064BE0F /* AiContextBuilder.swift */; };
+		536E8ED67FA9BA79076C3C30 /* AiChatModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA09A7E686D64AFD65A4D624 /* AiChatModel.swift */; };
+		86749F9839F0E7CA85A1D22F /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9522C91B9F8C8FF26A6C6ED /* Components.swift */; };
+		CA15681AD8511718967A180A /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D45D2F1044D45064186C9003 /* RootView.swift */; };
+		4BD25A994471292196547E76 /* ConsoleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEEA0C5095449B4E5D4EF532 /* ConsoleView.swift */; };
+		65E24A2DE44E448BEA106C9C /* SignalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FBEDF8D792F0330BD87BF4B /* SignalView.swift */; };
+		1436B90B79CF5B1A41B0FE86 /* DebugView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38ED921078097DD04FA1118B /* DebugView.swift */; };
+		C91EDFB2F50E8E1097DFCA78 /* SmartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6779FFC1465D525E088AFDB9 /* SmartView.swift */; };
+		709C522A2608E81EF68070F0 /* LogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 531A5A3058F4A15BF14A813A /* LogView.swift */; };
+		5C1753B956E8C13FB039F240 /* AiChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C73216EEE374D828A334C4D /* AiChatView.swift */; };
+		753FCE4B2815DDE59E41121E /* EnumWizardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27FDD7872CCDC8E7BF0B63EE /* EnumWizardView.swift */; };
+		A28699F78006951F2224CC78 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 250F134C62D4DE9805C96B15 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		05192BC0B23FE198CF9E306F /* GateRemoteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GateRemoteApp.swift; sourceTree = "<group>"; };
+		598413FDF3E8A29065E9575B /* Hex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Hex.swift; sourceTree = "<group>"; };
+		E6265B53247BB6AEC35E5B40 /* RssiTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RssiTracker.swift; sourceTree = "<group>"; };
+		291FF6735537CB893D36AB0E /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
+		6758D434C15C1A18919DE6BE /* SignalIdentifier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignalIdentifier.swift; sourceTree = "<group>"; };
+		6CE52C4F118C377A2628911D /* SimulationSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationSource.swift; sourceTree = "<group>"; };
+		5D67084AAD0167D3EBF2092D /* BleDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BleDevice.swift; sourceTree = "<group>"; };
+		D3A735A8BAFC7982D0B09E36 /* TargetProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TargetProfile.swift; sourceTree = "<group>"; };
+		9BD724D1B295EE1901D32BC4 /* CommandSpec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandSpec.swift; sourceTree = "<group>"; };
+		548BB845989D7377A0195E28 /* Configs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Configs.swift; sourceTree = "<group>"; };
+		AB881183EE9F2A1B46F0091C /* GattRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GattRow.swift; sourceTree = "<group>"; };
+		6669C1233543D74DED67C122 /* GateModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GateModel.swift; sourceTree = "<group>"; };
+		431F6BE5606BD986923BA916 /* LogBus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogBus.swift; sourceTree = "<group>"; };
+		3A73B6033039128EBEDA04F7 /* PrefsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrefsStore.swift; sourceTree = "<group>"; };
+		325E35E00C441A069893DD7F /* AiModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiModels.swift; sourceTree = "<group>"; };
+		A09CD6D335B1022DD91B7852 /* AiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiClient.swift; sourceTree = "<group>"; };
+		D63573A17BEA08236064BE0F /* AiContextBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiContextBuilder.swift; sourceTree = "<group>"; };
+		DA09A7E686D64AFD65A4D624 /* AiChatModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiChatModel.swift; sourceTree = "<group>"; };
+		B9522C91B9F8C8FF26A6C6ED /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		D45D2F1044D45064186C9003 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		CEEA0C5095449B4E5D4EF532 /* ConsoleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleView.swift; sourceTree = "<group>"; };
+		6FBEDF8D792F0330BD87BF4B /* SignalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignalView.swift; sourceTree = "<group>"; };
+		38ED921078097DD04FA1118B /* DebugView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugView.swift; sourceTree = "<group>"; };
+		6779FFC1465D525E088AFDB9 /* SmartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartView.swift; sourceTree = "<group>"; };
+		531A5A3058F4A15BF14A813A /* LogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogView.swift; sourceTree = "<group>"; };
+		9C73216EEE374D828A334C4D /* AiChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiChatView.swift; sourceTree = "<group>"; };
+		27FDD7872CCDC8E7BF0B63EE /* EnumWizardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnumWizardView.swift; sourceTree = "<group>"; };
+		250F134C62D4DE9805C96B15 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		17685F76386C76CB82EED733 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		56B3F0CCABE589D3FFE85A02 /* GateRemote.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GateRemote.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		B365BE9502C3128F5D540532 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		E2258AA71B17E0A3529C6C95 = {
+			isa = PBXGroup;
+			children = (
+				98DABFF8188410F19B013CA3 /* GateRemote */,
+				31A5E41A9BD04E385DB196E5 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		31A5E41A9BD04E385DB196E5 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				56B3F0CCABE589D3FFE85A02 /* GateRemote.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		98DABFF8188410F19B013CA3 /* GateRemote */ = {
+			isa = PBXGroup;
+			children = (
+				05192BC0B23FE198CF9E306F /* GateRemoteApp.swift */,
+				29E671EE8E85140200A3AE6C /* Core */,
+				2FB2D4A45CE231868F80BB3A /* Models */,
+				49D745DC6D6B38FEA7701EEA /* BLE */,
+				269CF67F70AAB3887A6F69AE /* Store */,
+				4C8139CA79F5055404CBB150 /* AI */,
+				1186F865A2CCD5D6C6B400E8 /* UI */,
+				250F134C62D4DE9805C96B15 /* Assets.xcassets */,
+				17685F76386C76CB82EED733 /* Info.plist */,
+			);
+			path = GateRemote;
+			sourceTree = "<group>";
+		};
+		29E671EE8E85140200A3AE6C /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				598413FDF3E8A29065E9575B /* Hex.swift */,
+				E6265B53247BB6AEC35E5B40 /* RssiTracker.swift */,
+				291FF6735537CB893D36AB0E /* Keychain.swift */,
+				6758D434C15C1A18919DE6BE /* SignalIdentifier.swift */,
+				6CE52C4F118C377A2628911D /* SimulationSource.swift */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		2FB2D4A45CE231868F80BB3A /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				5D67084AAD0167D3EBF2092D /* BleDevice.swift */,
+				D3A735A8BAFC7982D0B09E36 /* TargetProfile.swift */,
+				9BD724D1B295EE1901D32BC4 /* CommandSpec.swift */,
+				548BB845989D7377A0195E28 /* Configs.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		49D745DC6D6B38FEA7701EEA /* BLE */ = {
+			isa = PBXGroup;
+			children = (
+				AB881183EE9F2A1B46F0091C /* GattRow.swift */,
+				6669C1233543D74DED67C122 /* GateModel.swift */,
+			);
+			path = BLE;
+			sourceTree = "<group>";
+		};
+		269CF67F70AAB3887A6F69AE /* Store */ = {
+			isa = PBXGroup;
+			children = (
+				431F6BE5606BD986923BA916 /* LogBus.swift */,
+				3A73B6033039128EBEDA04F7 /* PrefsStore.swift */,
+			);
+			path = Store;
+			sourceTree = "<group>";
+		};
+		4C8139CA79F5055404CBB150 /* AI */ = {
+			isa = PBXGroup;
+			children = (
+				325E35E00C441A069893DD7F /* AiModels.swift */,
+				A09CD6D335B1022DD91B7852 /* AiClient.swift */,
+				D63573A17BEA08236064BE0F /* AiContextBuilder.swift */,
+				DA09A7E686D64AFD65A4D624 /* AiChatModel.swift */,
+			);
+			path = AI;
+			sourceTree = "<group>";
+		};
+		1186F865A2CCD5D6C6B400E8 /* UI */ = {
+			isa = PBXGroup;
+			children = (
+				B9522C91B9F8C8FF26A6C6ED /* Components.swift */,
+				D45D2F1044D45064186C9003 /* RootView.swift */,
+				CEEA0C5095449B4E5D4EF532 /* ConsoleView.swift */,
+				6FBEDF8D792F0330BD87BF4B /* SignalView.swift */,
+				38ED921078097DD04FA1118B /* DebugView.swift */,
+				6779FFC1465D525E088AFDB9 /* SmartView.swift */,
+				531A5A3058F4A15BF14A813A /* LogView.swift */,
+				9C73216EEE374D828A334C4D /* AiChatView.swift */,
+				27FDD7872CCDC8E7BF0B63EE /* EnumWizardView.swift */,
+			);
+			path = UI;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		6D0B235E7B888BD89E086B27 /* GateRemote */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 09185177824D0012F345AF29 /* Build configuration list for PBXNativeTarget "GateRemote" */;
+			buildPhases = (
+				E9AC67C993D2511BDAD48561 /* Sources */,
+				B365BE9502C3128F5D540532 /* Frameworks */,
+				483A0E0C9C74F0CBD6A612E6 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = GateRemote;
+			productName = GateRemote;
+			productReference = 56B3F0CCABE589D3FFE85A02 /* GateRemote.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					6D0B235E7B888BD89E086B27 = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = F086F31674BEA44957E3CCA5 /* Build configuration list for PBXProject "GateRemote" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				en,
+				Base,
+			);
+			mainGroup = E2258AA71B17E0A3529C6C95;
+			productRefGroup = 31A5E41A9BD04E385DB196E5 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				6D0B235E7B888BD89E086B27 /* GateRemote */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		483A0E0C9C74F0CBD6A612E6 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A28699F78006951F2224CC78 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		E9AC67C993D2511BDAD48561 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				80FD56EFB0622F46F334ED76 /* GateRemoteApp.swift in Sources */,
+				D8788D28F40EC883D3EA9353 /* Hex.swift in Sources */,
+				82761136723518A66012A212 /* RssiTracker.swift in Sources */,
+				5E3B41781EE79EFB6E0CED23 /* Keychain.swift in Sources */,
+				FD97798C84A7B6A9349B287D /* SignalIdentifier.swift in Sources */,
+				D96A33EAE16E0EA44B0B99B4 /* SimulationSource.swift in Sources */,
+				F8D334A12F33C21BDB19909A /* BleDevice.swift in Sources */,
+				2B94ECA9227CC71C5625A60F /* TargetProfile.swift in Sources */,
+				18AF8F5EB441AB5930119660 /* CommandSpec.swift in Sources */,
+				74A81E7C37F83D79F5ECAEDA /* Configs.swift in Sources */,
+				87052CB7A566956E484B3BB7 /* GattRow.swift in Sources */,
+				2B1FABA1ABC430D4BACBDC70 /* GateModel.swift in Sources */,
+				84C18670B823170469095641 /* LogBus.swift in Sources */,
+				F2D47AFE2987FCE6B7760770 /* PrefsStore.swift in Sources */,
+				D8691D35AE12C58ACBC5A5C7 /* AiModels.swift in Sources */,
+				87D011838788EDE0A3A079FB /* AiClient.swift in Sources */,
+				E1CC28B6041C7CBEE8996A39 /* AiContextBuilder.swift in Sources */,
+				536E8ED67FA9BA79076C3C30 /* AiChatModel.swift in Sources */,
+				86749F9839F0E7CA85A1D22F /* Components.swift in Sources */,
+				CA15681AD8511718967A180A /* RootView.swift in Sources */,
+				4BD25A994471292196547E76 /* ConsoleView.swift in Sources */,
+				65E24A2DE44E448BEA106C9C /* SignalView.swift in Sources */,
+				1436B90B79CF5B1A41B0FE86 /* DebugView.swift in Sources */,
+				C91EDFB2F50E8E1097DFCA78 /* SmartView.swift in Sources */,
+				709C522A2608E81EF68070F0 /* LogView.swift in Sources */,
+				5C1753B956E8C13FB039F240 /* AiChatView.swift in Sources */,
+				753FCE4B2815DDE59E41121E /* EnumWizardView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		66E8137C9E5A0E9E8D3FC87D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+									"DEBUG=1",
+									"$(inherited)",
+								);
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		82D9A52C190001FFA7CE955B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MTL_FAST_MATH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		60E0762475942E5C1503656A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "GateRemote/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+									"$(inherited)",
+									"@executable_path/Frameworks",
+								);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dazha.gateremote;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		EC6EB52A485E4F0605A71888 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "GateRemote/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+									"$(inherited)",
+									"@executable_path/Frameworks",
+								);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.dazha.gateremote;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		F086F31674BEA44957E3CCA5 /* Build configuration list for PBXProject "GateRemote" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				66E8137C9E5A0E9E8D3FC87D /* Debug */,
+				82D9A52C190001FFA7CE955B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		09185177824D0012F345AF29 /* Build configuration list for PBXNativeTarget "GateRemote" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				60E0762475942E5C1503656A /* Debug */,
+				EC6EB52A485E4F0605A71888 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}

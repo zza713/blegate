@@ -1,0 +1,93 @@
+name: iOS unsigned build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 未签名 IPA 构建
+    runs-on: macos-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+          uname -m
+
+      - name: Check project (fallback: XcodeGen)
+        id: project
+        run: |
+          set -uo pipefail
+          if xcodebuild -list -project GateRemote.xcodeproj > /dev/null 2>&1; then
+            echo "project=handwritten" >> "$GITHUB_OUTPUT"
+            xcodebuild -list -project GateRemote.xcodeproj
+          else
+            echo "project=xcodegen" >> "$GITHUB_OUTPUT"
+            echo "::warning::GateRemote.xcodeproj 读不出来，改用 XcodeGen 重新生成工程"
+            brew install xcodegen
+            xcodegen generate
+            xcodebuild -list -project GateRemote.xcodeproj
+          fi
+
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project GateRemote.xcodeproj \
+            -scheme GateRemote \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            build 2>&1 | tee xcodebuild.log
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/GateRemote.app"
+          test -d "$APP" || { echo "找不到 $APP"; exit 1; }
+          rm -rf Payload
+          mkdir Payload
+          cp -R "$APP" Payload/GateRemote.app
+          rm -f blegate-unsigned.ipa
+          zip -qry blegate-unsigned.ipa Payload
+          echo "--- 产物 ---"
+          ls -l blegate-unsigned.ipa
+          unzip -l blegate-unsigned.ipa | head -30
+          {
+            echo "### 未签名 IPA"
+            echo ""
+            echo "- 工程来源：${{ steps.project.outputs.project }}"
+            echo "- 包名：$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
+            echo "- 架构：$(lipo -archs "$APP/GateRemote")"
+            echo "- 大小：$(du -h blegate-unsigned.ipa | cut -f1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: blegate-unsigned-ipa
+          path: blegate-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
+          if-no-files-found: ignore
