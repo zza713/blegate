@@ -1,0 +1,206 @@
+name: Noname iOS 16.2 compatibility experiment
+
+on:
+  push:
+    branches:
+      - feat/noname-ios-ipa
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Noname unsigned iOS IPA
+    runs-on: macos-26
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout carrier repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Checkout pinned upstream
+        uses: actions/checkout@v6
+        with:
+          repository: libnoname/noname
+          ref: v1.11.6.2
+          path: upstream
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+          persist-credentials: false
+
+      - name: Verify upstream and apply compatibility patch
+        working-directory: upstream
+        env:
+          EXPECTED_COMMIT: abbbd4e7e24b87bc13ef123a9272eefc10017305
+          EXPECTED_PATCH_SHA256: 0fd51d659dea22aa3205fae80864ee05c7d0377397bdfb6042c75a6f42583ed3
+        run: |
+          set -euo pipefail
+
+          test -z "$(git status --porcelain)"
+          actual_commit="$(git rev-parse --verify 'refs/tags/v1.11.6.2^{commit}')"
+          test "$actual_commit" = "$EXPECTED_COMMIT" || {
+            echo "v1.11.6.2 resolved to $actual_commit, expected $EXPECTED_COMMIT" >&2
+            exit 1
+          }
+          test "$(git rev-parse HEAD)" = "$EXPECTED_COMMIT" || {
+            echo "checked out upstream HEAD does not match $EXPECTED_COMMIT" >&2
+            exit 1
+          }
+
+          patch="$GITHUB_WORKSPACE/ios16.2-candidate-v2.patch"
+          actual_patch_sha256="$(shasum -a 256 "$patch" | awk '{print $1}')"
+          test "$actual_patch_sha256" = "$EXPECTED_PATCH_SHA256" || {
+            echo "candidate patch SHA-256 mismatch" >&2
+            exit 1
+          }
+
+          git apply --check "$patch"
+          git apply "$patch"
+
+          expected_files=$'apps/mobile/native/ios/App/App.xcodeproj/project.pbxproj\napps/mobile/scripts/sync.ts'
+          actual_files="$(git diff --name-only)"
+          test "$actual_files" = "$expected_files" || {
+            echo "unexpected upstream paths changed after patch:" >&2
+            printf '%s\n' "$actual_files" >&2
+            exit 1
+          }
+          test -z "$(git ls-files --others --exclude-standard)"
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 10
+          run_install: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: upstream/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: upstream
+        run: pnpm install --frozen-lockfile --ignore-scripts --prefer-offline
+
+      - name: Verify lockfile unchanged
+        working-directory: upstream
+        run: test -z "$(git diff --name-only -- pnpm-lock.yaml)"
+
+      - name: Build noname
+        working-directory: upstream
+        run: pnpm build
+
+      - name: Capacitor sync for iOS
+        working-directory: upstream
+        run: pnpm -F @noname/mobile sync:ios
+
+      - name: Strip character art and voice
+        working-directory: upstream/apps/mobile
+        run: pnpm exec tsx scripts/strip-ios-assets.ts
+
+      - name: Verify iOS project
+        run: test -f upstream/apps/mobile/native/ios/App/App.xcodeproj/project.pbxproj
+
+      - name: Build unsigned iOS app
+        working-directory: upstream/apps/mobile/native/ios/App
+        env:
+          XCODEBUILD_LOG: ${{ runner.temp }}/noname-xcodebuild.log
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/SourcePackages" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            ONLY_ACTIVE_ARCH=YES \
+            ARCHS=arm64 \
+            EXCLUDED_ARCHS="i386 x86_64" \
+            DEBUG_INFORMATION_FORMAT=dwarf \
+            GCC_GENERATE_DEBUGGING_SYMBOLS=NO \
+            COPY_PHASE_STRIP=YES \
+            STRIP_INSTALLED_PRODUCT=YES \
+            -quiet \
+            build 2>&1 | tee "$XCODEBUILD_LOG"
+
+      - name: Package and verify unsigned IPA
+        id: package
+        run: |
+          set -euo pipefail
+
+          app_path="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/App.app"
+          build_dir="$RUNNER_TEMP/noname-ios-ipa"
+          ipa_path="$build_dir/noname-ios-16.2.ipa"
+          rm -rf "$build_dir"
+          mkdir -p "$build_dir/Payload"
+          test -d "$app_path"
+          cp -R "$app_path" "$build_dir/Payload/App.app"
+
+          find "$build_dir/Payload" -name '._*' -delete
+          cd "$build_dir"
+          zip -qry "$ipa_path" Payload -x '*.DS_Store' -x '*/._*'
+
+          unzip -tq "$ipa_path"
+          top_level="$(unzip -Z1 "$ipa_path" | awk -F/ 'NF {print $1}' | sort -u)"
+          test "$top_level" = "Payload"
+          unzip -Z1 "$ipa_path" | grep -Eq '^Payload/App[.]app(/|$)'
+          while IFS= read -r entry; do
+            case "$entry" in
+              Payload/|Payload/App.app|Payload/App.app/*) ;;
+              *) echo "unexpected IPA entry: $entry" >&2; exit 1 ;;
+            esac
+          done < <(unzip -Z1 "$ipa_path")
+
+          info_plist="$app_path/Info.plist"
+          test -f "$info_plist"
+          minimum_os="$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$info_plist")"
+          test "$minimum_os" = "16.2" || {
+            echo "MinimumOSVersion is $minimum_os, expected 16.2" >&2
+            exit 1
+          }
+          executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$info_plist")"
+          executable_path="$app_path/$executable"
+          test -f "$executable_path"
+          archs="$(lipo -archs "$executable_path")"
+          printf '%s\n' "$archs" | grep -qw arm64
+
+          ipa_sha256="$(shasum -a 256 "$ipa_path" | awk '{print $1}')"
+          echo "IPA SHA-256: $ipa_sha256"
+          echo "ipa_path=$ipa_path" >> "$GITHUB_OUTPUT"
+          echo "ipa_sha256=$ipa_sha256" >> "$GITHUB_OUTPUT"
+          {
+            echo '### Noname iOS 16.2 compatibility experiment'
+            echo
+            echo "- IPA SHA-256: \`$ipa_sha256\`"
+            echo "- MinimumOSVersion: \`$minimum_os\`"
+            echo "- Executable architecture(s): \`$archs\`"
+            echo '- This is a compatibility experiment and is not proof of runtime or device compatibility.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: noname-ios-16.2-unsigned-ipa
+          path: ${{ steps.package.outputs.ipa_path }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload xcodebuild log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: noname-ios-xcodebuild-log
+          path: ${{ runner.temp }}/noname-xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 30

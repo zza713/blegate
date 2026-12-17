@@ -1,0 +1,53 @@
+diff --git a/apps/mobile/native/ios/App/App.xcodeproj/project.pbxproj b/apps/mobile/native/ios/App/App.xcodeproj/project.pbxproj
+index 2751cd5..cc71568 100644
+--- a/apps/mobile/native/ios/App/App.xcodeproj/project.pbxproj
++++ b/apps/mobile/native/ios/App/App.xcodeproj/project.pbxproj
+@@ -242,7 +242,7 @@
+ 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+ 				GCC_WARN_UNUSED_FUNCTION = YES;
+ 				GCC_WARN_UNUSED_VARIABLE = YES;
+-				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
++				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+ 				MTL_ENABLE_DEBUG_INFO = YES;
+ 				ONLY_ACTIVE_ARCH = YES;
+ 				SDKROOT = iphoneos;
+@@ -293,7 +293,7 @@
+ 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+ 				GCC_WARN_UNUSED_FUNCTION = YES;
+ 				GCC_WARN_UNUSED_VARIABLE = YES;
+-				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
++				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+ 				MTL_ENABLE_DEBUG_INFO = NO;
+ 				SDKROOT = iphoneos;
+ 				SWIFT_COMPILATION_MODE = wholemodule;
+@@ -310,7 +310,7 @@
+ 				CODE_SIGN_STYLE = Automatic;
+ 				CURRENT_PROJECT_VERSION = 1;
+ 				INFOPLIST_FILE = App/Info.plist;
+-				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
++				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+ 				LD_RUNPATH_SEARCH_PATHS = (
+ 					"$(inherited)",
+ 					"@executable_path/Frameworks",
+@@ -332,7 +332,7 @@
+ 				CODE_SIGN_STYLE = Automatic;
+ 				CURRENT_PROJECT_VERSION = 1;
+ 				INFOPLIST_FILE = App/Info.plist;
+-				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
++				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+ 				LD_RUNPATH_SEARCH_PATHS = (
+ 					"$(inherited)",
+ 					"@executable_path/Frameworks",
+diff --git a/apps/mobile/scripts/sync.ts b/apps/mobile/scripts/sync.ts
+index 081ce4a..c209769 100644
+--- a/apps/mobile/scripts/sync.ts
++++ b/apps/mobile/scripts/sync.ts
+@@ -34,7 +34,7 @@ async function buildPreload() {
+ 		build: {
+ 			outDir: preloadOutDir,
+ 			emptyOutDir: true,
+-			target: ["chrome91", "safari16.4"],
++			target: ["chrome91", "safari16.2"],
+ 			sourcemap: false,
+ 			minify: false,
+ 			lib: {
