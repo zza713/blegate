@@ -193,10 +193,11 @@ private struct GateSetupView: View {
                 TrialWriteView(model: model,
                                restorePreviousHit: false,
                                autoStart: true,
-                               showTechnicalDetails: false) { hit in
-                    guard let device = chosen, model.acceptTrialHit(hit, for: device) else { return }
-                    trialPresented = false
-                }
+                               onHit: { hit in
+                                   guard let device = chosen, model.acceptTrialHit(hit, for: device) else { return }
+                                   trialPresented = false
+                               },
+                               showTechnicalDetails: false)
             }
         }
     }
