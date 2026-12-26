@@ -1,11 +1,10 @@
 import SwiftUI
 
-/// AI 调试助手页（从顶栏 AI 按钮进入，占整屏 Sheet）。
+/// AI 调试助手页（底部 AI 标签）。
 struct AiChatView: View {
     @ObservedObject var model: GateModel
     @ObservedObject var chat: AiChatModel
 
-    @Environment(\.dismiss) private var dismiss
     @State private var showSettings = false
 
     var body: some View {
@@ -38,9 +37,6 @@ struct AiChatView: View {
             .navigationTitle("AI 调试助手")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("关闭") { dismiss() }
-                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HStack(spacing: 12) {
                         Button("设置") { showSettings = true }
@@ -158,86 +154,159 @@ struct MessageBubble: View {
 struct AiSettingsView: View {
     @ObservedObject var chat: AiChatModel
     @Environment(\.dismiss) private var dismiss
-
+    @State private var selected: AiPreset?
+    @State private var draft = AiPreset(name: "我的中转站", baseUrl: "", model: "")
+    @State private var key = ""
+    @State private var prompt = AiChatModel.defaultPrompt
     @State private var revealKey = false
+    @State private var message = ""
+    @State private var testing = false
+    @State private var testTask: Task<Void, Never>?
+    @State private var showDelete = false
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("接口地址（中转站，会自动补 /responses）")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        TextField("https://…/v1", text: $chat.baseUrl)
-                            .font(.system(.footnote, design: .monospaced))
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                            .keyboardType(.URL)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("模型名")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        TextField("如 gpt-6.1-sol", text: $chat.model)
-                            .font(.system(.footnote, design: .monospaced))
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("API Key（只存 Keychain）")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
+                Section("预设") {
+                    Text("点选立即切换，保存也会启用当前预设。更换接口、模型或密钥会清空当前对话。")
+                        .font(.caption).foregroundColor(.secondary)
+                    if chat.presets.isEmpty { Text("还没有预设，请新增一套中转站。") .foregroundColor(.secondary) }
+                    ForEach(chat.presets) { preset in
                         HStack {
-                            if revealKey {
-                                TextField("sk-…", text: $chat.apiKey)
-                                    .font(.system(.footnote, design: .monospaced))
-                                    .autocorrectionDisabled()
-                                    .textInputAutocapitalization(.never)
-                            } else {
-                                SecureField("sk-…", text: $chat.apiKey)
-                                    .font(.system(.footnote, design: .monospaced))
+                            Button {
+                                load(preset)
+                                chat.activate(preset)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(preset.name).foregroundColor(.primary)
+                                    Text("\(preset.model.isEmpty ? "未填写模型" : preset.model) · \(preset.baseUrl.isEmpty ? "未填写地址" : preset.baseUrl)")
+                                        .font(.caption).foregroundColor(.secondary).lineLimit(1)
+                                }
                             }
-                            Button(revealKey ? "隐藏" : "显示") { revealKey.toggle() }
-                                .font(.caption)
+                            Spacer()
+                            if chat.activeID == preset.id { Image(systemName: "checkmark.circle.fill").foregroundColor(.accentColor) }
+                            Menu { Button("编辑") { load(preset) }; Button("删除", role: .destructive) { selected = preset; showDelete = true } } label: { Image(systemName: "ellipsis.circle") }
+                        }.buttonStyle(.borderless)
+                    }
+                    Button { newPreset() } label: { Label("新增中转站", systemImage: "plus") }
+                }
+
+                Section {
+                    TextField("预设名称", text: $draft.name)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("中转站地址（只支持 http/https）").font(.caption).foregroundColor(.secondary)
+                        TextField("https://your-relay.example/v1", text: addressBinding)
+                            .autocorrectionDisabled().textInputAutocapitalization(.never).keyboardType(.URL)
+                    }
+                    TextField("模型名", text: $draft.model)
+                        .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    HStack {
+                        if revealKey { TextField("API Key", text: $key) } else { SecureField("API Key", text: $key) }
+                        Button(revealKey ? "隐藏" : "显示") { revealKey.toggle() }.font(.caption)
+                    }
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    if draft.baseUrl.lowercased().hasPrefix("http://") {
+                        Text("HTTP 会明文传输密钥，iOS 可能阻止请求。建议使用 HTTPS。").foregroundColor(.orange)
+                    }
+                    Text("密钥保存在本机钥匙串。更换地址需重新输入密钥。请只使用信任的中转站。")
+                        .font(.caption2).foregroundColor(.secondary)
+                } header: { Text("当前编辑") }
+
+                Section {
+                    HStack {
+                        Button(testing ? "测试中…" : "测试连接") { test() }.disabled(testing)
+                        if testing { ProgressView() }
+                    }
+                    if !message.isEmpty { Text(message).font(.footnote).foregroundColor(message.hasPrefix("连接成功") ? .green : .orange) }
+                } footer: { Text("测试请求只调用中转站的 /models，不发送聊天内容。") }
+
+                Section("系统提示词") {
+                    TextEditor(text: $prompt).frame(minHeight: 130).font(.footnote)
+                    Button("恢复默认提示词") { prompt = AiChatModel.defaultPrompt }
+                }
+
+                if let error = chat.storageError {
+                    Section {
+                        Text(error).foregroundColor(.orange)
+                        Button("重新读取") {
+                            chat.loadPresets()
+                            if let current = chat.presets.first(where: { $0.id == chat.activeID }) { load(current) }
                         }
-                        Text("实际请求：\(chat.endpointPreview)")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
                     }
-                } header: {
-                    Text("模型接口")
-                } footer: {
-                    Text("Key 由你在这里填，App 源码里没有任何密钥，也不会把 Key 写进日志或对话内容。")
-                }
-
-                Section {
-                    TextEditor(text: $chat.systemPrompt)
-                        .frame(minHeight: 160)
-                        .font(.footnote)
-                    Button("恢复默认提示词") { chat.resetPrompt() }
-                        .font(.footnote)
-                } header: {
-                    Text("系统提示词")
-                }
-
-                Section {
-                    Button("保存") {
-                        chat.saveSettings()
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
                 }
             }
-            .navigationTitle("AI 设置")
+            .disabled(testing)
+            .onChange(of: draft) { _ in message = "" }
+            .onChange(of: key) { _ in message = "" }
+            .onDisappear { testTask?.cancel(); revealKey = false }
+            .navigationTitle("AI 中转站")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("取消") { dismiss() }
+                ToolbarItem(placement: .navigationBarLeading) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("保存") { save() }.fontWeight(.semibold).disabled(testing)
                 }
             }
+            .alert("删除这套预设？", isPresented: $showDelete, presenting: selected) { preset in
+                Button("删除", role: .destructive) { chat.delete(preset)
+                    if draft.id == preset.id && chat.storageError == nil {
+                        if let current = chat.presets.first(where: { $0.id == chat.activeID }) { load(current) }
+                        else { newPreset() }
+                    } }
+                Button("取消", role: .cancel) {}
+            } message: { preset in Text("同时删除「\(preset.name)」的 Keychain 密钥。") }
         }
+        .onAppear {
+            prompt = chat.systemPrompt
+            if let current = chat.presets.first(where: { $0.id == chat.activeID }) { load(current) }
+            else { newPreset() }
+        }
+    }
+
+    // 用户修改站点时清空旧密钥，避免把原站点的密钥带到其他站点。
+    private var addressBinding: Binding<String> {
+        Binding(get: { draft.baseUrl }, set: { newValue in
+            if AiClient.clean(newValue) != AiClient.clean(draft.baseUrl) {
+                key = ""
+                revealKey = false
+            }
+            draft.baseUrl = newValue
+        })
+    }
+
+    private func load(_ preset: AiPreset) {
+        revealKey = false
+        selected = preset; draft = preset; key = chat.key(for: preset); prompt = chat.systemPrompt; message = ""
+    }
+
+    private func newPreset() {
+        revealKey = false
+        selected = nil
+        draft = AiPreset(name: "我的中转站", baseUrl: "", model: "")
+        prompt = chat.systemPrompt
+        key = ""; message = ""
+    }
+
+    private func test() {
+        let candidate = AiPreset(id: draft.id, name: draft.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                 baseUrl: AiClient.clean(draft.baseUrl), model: draft.model.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard !testing else { return }
+        let secret = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let issue = AiClient.validate(candidate, key: secret) { message = issue; return }
+        testing = true
+        message = ""
+        testTask = Task { @MainActor in
+            let result = await AiClient.test(candidate, key: secret)
+            guard !Task.isCancelled else { return }
+            message = result
+            testing = false
+        }
+    }
+
+    private func save() {
+        let candidate = AiPreset(id: draft.id, name: draft.name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                 baseUrl: AiClient.clean(draft.baseUrl), model: draft.model.trimmingCharacters(in: .whitespacesAndNewlines))
+        if let error = chat.save(candidate, key: key.trimmingCharacters(in: .whitespacesAndNewlines), prompt: prompt) { message = error; return }
+        dismiss()
     }
 }

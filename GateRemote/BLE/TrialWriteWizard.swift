@@ -89,11 +89,12 @@ final class TrialWriteWizard: ObservableObject {
     private var token = UUID()
     private var discoveryAttempts = 0
 
-    init(model: GateModel) {
+    init(model: GateModel, restorePreviousHit: Bool = true) {
         self.model = model
         let saved = model.prefs.trialCandidates()
         self.candidates = saved.isEmpty ? TrialCandidate.defaults() : saved
-        if let last = model.prefs.trialHit() {
+        // 添加 / 重新配对必须只认本轮命中，避免把另一台设备的历史结果带进来。
+        if restorePreviousHit, let last = model.prefs.trialHit() {
             self.hit = last
             self.appliedToCommands = false
             self.statusText = "上次试出的开闸指令：\(last.payloadHex)"

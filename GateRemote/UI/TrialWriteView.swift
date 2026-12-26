@@ -10,10 +10,21 @@ struct TrialWriteView: View {
 
     @StateObject private var wizard: TrialWriteWizard
     @State private var copied = false
+    private let autoStart: Bool
+    private let onHit: ((TrialHit) -> Void)?
+    private let showTechnicalDetails: Bool
 
-    init(model: GateModel) {
+    init(model: GateModel,
+         restorePreviousHit: Bool = true,
+         autoStart: Bool = false,
+         onHit: ((TrialHit) -> Void)? = nil,
+         showTechnicalDetails: Bool = true) {
         self.model = model
-        _wizard = StateObject(wrappedValue: TrialWriteWizard(model: model))
+        self.autoStart = autoStart
+        self.onHit = onHit
+        self.showTechnicalDetails = showTechnicalDetails
+        _wizard = StateObject(wrappedValue: TrialWriteWizard(model: model,
+                                                              restorePreviousHit: restorePreviousHit))
     }
 
     var body: some View {
@@ -24,8 +35,10 @@ struct TrialWriteView: View {
                 if let hit = wizard.hit {
                     hitSection(hit)
                 }
-                candidateSection
-                explainSection
+                if showTechnicalDetails {
+                    candidateSection
+                    explainSection
+                }
             }
             .listStyle(.insetGrouped)
             .navigationTitle("一键试写向导")
@@ -36,10 +49,17 @@ struct TrialWriteView: View {
                 }
             }
         }
+        .onAppear {
+            if autoStart && wizard.phase == .idle { wizard.start() }
+        }
         .onChange(of: model.isConnected) { connected in
             if !connected && wizard.phase.isRunning {
                 wizard.stop(reason: "连接断了，试写已停")
             }
+        }
+        .onChange(of: wizard.phase) { phase in
+            guard phase == .succeeded, let hit = wizard.hit else { return }
+            onHit?(hit)
         }
     }
 
@@ -51,7 +71,7 @@ struct TrialWriteView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(wizard.statusText)
                     .font(.headline)
-                Text(wizard.detailText)
+                Text(showTechnicalDetails ? wizard.detailText : "盯着闸机看，闸一动立刻点下面绿色按钮。")
                     .font(.footnote)
                     .foregroundColor(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -64,7 +84,7 @@ struct TrialWriteView: View {
                     }
                 }
 
-                if let target = wizard.currentTarget, wizard.phase.isRunning {
+                if showTechnicalDetails, let target = wizard.currentTarget, wizard.phase.isRunning {
                     Text("目标特征 \(target.charUuid)（\(target.writeType.title)）")
                         .font(.caption2)
                         .foregroundColor(.secondary)
@@ -157,11 +177,16 @@ struct TrialWriteView: View {
     @ViewBuilder
     private func hitSection(_ hit: TrialHit) -> some View {
         Section {
-            detailRow("服务 UUID", hit.serviceUuid)
-            detailRow("特征 UUID", hit.charUuid)
-            detailRow("写入方式", hit.writeTypeTitle)
-            detailRow("指令字节", hit.payloadHex)
-            detailRow("设备", hit.deviceName)
+            if showTechnicalDetails {
+                detailRow("服务 UUID", hit.serviceUuid)
+                detailRow("特征 UUID", hit.charUuid)
+                detailRow("写入方式", hit.writeTypeTitle)
+                detailRow("指令字节", hit.payloadHex)
+                detailRow("设备", hit.deviceName)
+            } else {
+                Text("已经找到能让闸机动作的指令，正在进入起名保存。")
+                    .font(.headline)
+            }
 
             HStack(spacing: 8) {
                 Button(copied ? "已复制" : "复制这几项") {
@@ -179,7 +204,7 @@ struct TrialWriteView: View {
                 .disabled(wizard.appliedToCommands)
             }
 
-            Text("设好之后回控制页，长按「打开道闸」\(String(format: "%.1f", model.longPressSeconds)) 秒即可开闸。关闸 / 触发识别那两条仍是占位值，可照这条特征自己去「指令编辑」里改。")
+            Text(showTechnicalDetails ? "设好之后回控制页，长按「打开道闸」\(String(format: "%.1f", model.longPressSeconds)) 秒即可开闸。关闸 / 触发识别那两条仍是占位值，可照这条特征自己去「指令编辑」里改。" : "确认后会回到添加向导，给这台闸起名并保存。")
                 .font(.footnote)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

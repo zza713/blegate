@@ -39,6 +39,7 @@ GROUP_SOURCES = [
     ("BLE", [
         "GattRow.swift",
         "GateModel.swift",
+        "TrialWriteWizard.swift",
     ]),
     ("Store", [
         "LogBus.swift",
@@ -53,6 +54,7 @@ GROUP_SOURCES = [
     ("UI", [
         "Components.swift",
         "RootView.swift",
+        "HomeView.swift",
         "ConsoleView.swift",
         "SignalView.swift",
         "DebugView.swift",
@@ -60,6 +62,7 @@ GROUP_SOURCES = [
         "LogView.swift",
         "AiChatView.swift",
         "EnumWizardView.swift",
+        "TrialWriteView.swift",
     ]),
 ]
 

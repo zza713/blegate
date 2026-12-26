@@ -1,0 +1,302 @@
+import SwiftUI
+import CoreBluetooth
+
+// MARK: - 常用道闸
+
+struct HomeView: View {
+    @ObservedObject var model: GateModel
+    @ObservedObject var chat: AiChatModel
+    let showTool: (GateTool) -> Void
+    @Environment(\.scenePhase) private var phase
+    @State private var settings = false
+    @State private var adding = false
+    @State private var replacement: SavedGate?
+    @State private var nextTool: GateTool?
+    @State private var confirmation: SavedGate?
+    @State private var editing: SavedGate?
+    @State private var deletion: SavedGate?
+    @State private var newName = ""
+
+    var body: some View {
+        Group {
+            if let gate = model.primaryGate {
+                List {
+                    Section {
+                        Button { confirmation = gate } label: {
+                            VStack(spacing: 10) {
+                                Text(gate.isDefault ? "默认道闸" : "最近添加或使用").font(.caption)
+                                Text(gate.name).font(.title2.bold())
+                                Label("一键开闸", systemImage: "lock.open.fill").font(.largeTitle.bold())
+                                Text("轻点后需再次确认").font(.footnote)
+                            }
+                            .frame(maxWidth: .infinity).padding(.vertical, 24)
+                            .foregroundColor(.white)
+                            .background(LinearGradient(colors: [Color(red: 0.04, green: 0.37, blue: 0.46),
+                                                                Color(red: 0.06, green: 0.24, blue: 0.43)],
+                                                       startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                    } footer: {
+                        Text("长按道闸卡片可以设为默认、改名或重新配对。")
+                    }
+                    ForEach(model.savedGates) { item in
+                        Section { card(item) }
+                    }
+                }
+                .listStyle(.insetGrouped)
+                .disabled(model.openingID != nil)
+            } else {
+                VStack(spacing: 24) {
+                    Image(systemName: "door.garage.closed").font(.system(size: 62)).foregroundColor(.teal)
+                    Text("还没有配道闸，点下面添加，站在闸机旁边配一次就行")
+                        .font(.title3.weight(.medium)).multilineTextAlignment(.center)
+                }.padding(36).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 12) {
+                if !model.homeStatus.isEmpty && !model.savedGates.isEmpty {
+                    HStack {
+                        if model.openingID != nil { ProgressView() }
+                        Text(model.homeStatus).font(.subheadline)
+                        if model.openingID != nil { Button("取消") { model.cancelOpening() } }
+                    }
+                }
+                Button {
+                    replacement = nil
+                    adding = true
+                } label: {
+                    Label("添加道闸", systemImage: "plus.circle.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large).disabled(model.openingID != nil)
+            }.padding().background(.regularMaterial)
+        }
+        .navigationTitle("我的道闸")
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button { settings = true } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel("AI 设置").disabled(model.openingID != nil)
+            }
+        }
+        .sheet(isPresented: $settings) { AiSettingsView(chat: chat) }
+        .sheet(isPresented: $adding, onDismiss: {
+            model.endSetup()
+            if let tool = nextTool { nextTool = nil; showTool(tool) }
+        }) {
+            GateSetupView(model: model, previous: replacement) { tool in
+                nextTool = tool
+                adding = false
+            }
+        }
+        .alert("确定打开「\(confirmation?.name ?? "")」？", isPresented: presented($confirmation), presenting: confirmation) { gate in
+            Button("确认开闸") { if phase == .active { model.openGate(gate) } }
+            Button("取消", role: .cancel) {}
+        } message: { _ in Text("请确认闸杆附近没有行人或障碍物。") }
+        .alert("修改道闸名称", isPresented: presented($editing), presenting: editing) { gate in
+            TextField("道闸名称", text: $newName)
+            Button("保存") { model.renameGate(gate.id, to: newName) }
+                .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("取消", role: .cancel) {}
+        }
+        .alert("删除道闸？", isPresented: presented($deletion), presenting: deletion) { gate in
+            Button("删除", role: .destructive) { model.deleteGate(gate) }
+            Button("取消", role: .cancel) {}
+        } message: { gate in Text("将删除「\(gate.name)」的配置，并从白名单中移除。") }
+        .onChange(of: phase) { value in
+            if value != .active { confirmation = nil; model.cancelOpening() }
+        }
+        .onDisappear { model.cancelOpening() }
+    }
+
+    private func presented(_ gate: Binding<SavedGate?>) -> Binding<Bool> {
+        Binding(get: { gate.wrappedValue != nil }, set: { if !$0 { gate.wrappedValue = nil } })
+    }
+
+    private func card(_ gate: SavedGate) -> some View {
+        let device = model.devices.first { $0.identifier == gate.deviceIdentifier }
+        let connected = model.connectedIdentifier == gate.deviceIdentifier && model.isConnected
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                if gate.isDefault { Image(systemName: "star.fill").foregroundColor(.orange).accessibilityLabel("默认") }
+                Text(gate.name).font(.headline)
+                Spacer()
+                Menu { actions(gate) } label: { Image(systemName: "ellipsis.circle").font(.title2) }
+                    .accessibilityLabel("管理\(gate.name)")
+            }
+            HStack {
+                Label(connected ? "已连接" : "未连接", systemImage: "antenna.radiowaves.left.and.right")
+                if let device = device, device.rssi != 127 {
+                    Text(connected || model.isScanning ? device.rssiText : "上次信号 \(device.rssiText)")
+                }
+            }.font(.caption).foregroundColor(connected ? Color.green : Color.secondary)
+            Text(gate.lastUsedAt.map { "上次使用：" + $0.formatted(date: .abbreviated, time: .shortened) } ?? "尚未使用")
+                .font(.caption).foregroundColor(.secondary)
+            Button { confirmation = gate } label: {
+                Text("开闸").font(.headline).frame(maxWidth: .infinity)
+            }.buttonStyle(.bordered).controlSize(.large).accessibilityLabel("打开\(gate.name)，需确认")
+        }.padding(.vertical, 6).contextMenu { actions(gate) }
+    }
+
+    @ViewBuilder private func actions(_ gate: SavedGate) -> some View {
+        Button("设为默认") { model.makeDefault(gate.id) }.disabled(gate.isDefault)
+        Button("改名") { newName = gate.name; editing = gate }
+        Button("重新配对") { replacement = gate; adding = true }
+        Button("删除", role: .destructive) { deletion = gate }
+    }
+}
+
+// MARK: - 选闸、自动试写找指令、命名
+
+private struct GateSetupView: View {
+    @ObservedObject var model: GateModel
+    let previous: SavedGate?
+    let go: (GateTool) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var chosen: BleDevice?
+    @State private var name = ""
+    @State private var started = false
+    @State private var trialPresented = false
+    @State private var trialStarted = false
+    private var step: Int { chosen == nil ? 1 : (model.verifiedGate == nil ? 2 : 3) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack {
+                        ForEach(1...3, id: \.self) { index in
+                            Text("\(index) " + ["选闸", "自动试指令", "起名保存"][index - 1])
+                                .font(.footnote.bold()).foregroundColor(index == step ? Color.accentColor : Color.secondary)
+                            if index < 3 { Spacer(); Image(systemName: "chevron.right").font(.caption2); Spacer() }
+                        }
+                    }
+                    ProgressView(value: Double(step), total: 3)
+                }
+                if let device = chosen {
+                    if model.verifiedGate != nil { naming(device) } else { verification(device) }
+                } else { picker }
+            }
+            .navigationTitle(previous == nil ? "添加道闸" : "重新配对")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+        }
+        .onAppear { if !started { started = true; model.beginSetup() } }
+        .onChange(of: model.isConnected) { connected in
+            if connected { presentTrialIfNeeded() }
+        }
+        .onChange(of: model.verifiedGate) { gate in if let gate = gate { name = gate.name } }
+        .sheet(isPresented: $trialPresented) {
+            if chosen != nil {
+                TrialWriteView(model: model,
+                               restorePreviousHit: false,
+                               autoStart: true,
+                               showTechnicalDetails: false) { hit in
+                    guard let device = chosen, model.acceptTrialHit(hit, for: device) else { return }
+                    trialPresented = false
+                }
+            }
+        }
+    }
+
+    private func reasons(_ device: BleDevice) -> [String] {
+        var labels: [String] = []
+        if model.prefs.isTarget(identifier: device.identifier) { labels.append("已在白名单") }
+        let text = (device.name ?? device.displayName).lowercased()
+        if ["gate", "道闸", "车牌", "蓝牙", "u-rf"].contains(where: { text.contains($0) }) { labels.append("名称像道闸") }
+        if device.verdict != .unknown || device.score >= model.prefs.identifyConfig().scoreCandidate {
+            labels.append("符合识别规则（\(device.score) 分）")
+        }
+        return labels
+    }
+
+    private var nearby: [BleDevice] {
+        model.devices.filter { previous == nil || $0.identifier == previous?.deviceIdentifier }.sorted { a, b in
+            let left = !reasons(a).isEmpty, right = !reasons(b).isEmpty
+            if left != right { return left }
+            if a.rssi == b.rssi { return a.identifier < b.identifier }
+            return (a.rssi == 127 ? -128 : a.rssi) > (b.rssi == 127 ? -128 : b.rssi)
+        }
+    }
+
+    private var picker: some View {
+        let devices = nearby
+        let best = devices.map(\.rssi).filter { $0 != 127 }.max()
+        return Group {
+            Section {
+                Text("站在闸机旁，核对设备标签，只选自己有权使用的道闸。信号强弱仅供参考。")
+                if previous != nil { Text("只显示原道闸。更换设备请另行添加。") }
+                if model.centralState != .poweredOn { Text(model.bluetoothHint).foregroundColor(.orange) }
+                else if model.isScanning { HStack { ProgressView(); Text("正在搜索附近设备…") } }
+                else if devices.isEmpty { Text("没找到这台闸，靠近一点再试") }
+                Button("重新搜索") { model.beginSetup() }
+                Button("填写厂家提供的开闸指令") { go(.commands) }
+            }
+            Section("附近设备") {
+                ForEach(devices) { device in
+                    let tags = reasons(device)
+                    let summary = tags + (device.rssi == best ? ["信号最强"] : [])
+                    Button {
+                        chosen = device
+                        model.verify(device, replacing: previous)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                Text(device.displayName).font(.headline)
+                                Spacer()
+                                Text(device.rssi == 127 ? "信号未知" : device.rssiText).font(.footnote.monospacedDigit())
+                            }
+                            Text("标识 \(device.identifierShort) · " + (summary.isEmpty ? "请核对设备标签" : summary.joined(separator: " · ")))
+                                .font(.caption).foregroundColor(.secondary)
+                        }.foregroundColor(tags.isEmpty ? Color.primary : Color.accentColor)
+                    }.disabled(model.centralState != .poweredOn)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func verification(_ device: BleDevice) -> some View {
+        Section(device.displayName) {
+            Text("请站在闸机旁边，盯着闸机看。试写会挨个发送候选指令，闸可能开、关或动一下，都属正常；闸一动立刻点“闸机开了！就这条”。")
+            Text("当前只会写入你选中并连接的这台设备的可写特征。")
+            if let error = model.setupError {
+                Text(error).foregroundColor(.orange)
+                Button("靠近重试") { model.verify(device, replacing: previous) }
+                Button("我知道指令，手动填") { go(.commands) }
+                Button("前往调试页核对设备信息") { go(.debug) }
+            } else if trialStarted {
+                HStack { ProgressView(); Text("已连接，正在进入自动试写…") }
+                Button("打开自动试写") { trialPresented = true }
+            } else { HStack { ProgressView(); Text(model.statusText) } }
+            Button("返回重新选闸") { chosen = nil; model.beginSetup() }
+        }
+    }
+
+    @ViewBuilder private func naming(_ device: BleDevice) -> some View {
+        Section("给道闸起个名字") {
+            Text("已经找到能让这台闸动作的指令。起个名字保存，以后在首页点一下就能开。")
+            TextField("自定义名称", text: $name)
+            HStack {
+                ForEach(["小区门", "车库", "公司门"], id: \.self) { label in
+                    Button(label) { name = label }.buttonStyle(.bordered)
+                }
+            }
+            if model.savedGates.contains(where: { $0.deviceIdentifier == device.identifier }) {
+                Text("已保存过这台闸，继续将更新原配置。")
+            }
+            if model.prefs.smart().enabled { Text("靠近自动开闸已开启。保存后设备会加入白名单。 ").foregroundColor(.orange) }
+            Button("保存并加入白名单") {
+                if model.saveVerified(device, name: name) { dismiss() }
+            }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("重新选闸") { chosen = nil; model.beginSetup() }
+        }
+    }
+
+    private func presentTrialIfNeeded() {
+        guard chosen != nil, model.verifiedGate == nil, !trialStarted, !trialPresented else { return }
+        trialStarted = true
+        trialPresented = true
+    }
+}

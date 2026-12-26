@@ -20,3 +20,13 @@ struct AiConfig {
     var model: String
     var apiKey: String
 }
+
+// MARK: - 仅持久化公开字段
+
+struct AiPreset: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var name: String
+    var baseUrl: String
+    var model: String
+    var account: String { "ai.preset.\(id.uuidString)" }
+}

@@ -11,11 +11,11 @@ final class AiClient {
     private var task: Task<Void, Never>?
 
     init() {
-        let configuration = URLSessionConfiguration.default
+        let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 180
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        session = URLSession(configuration: configuration)
+        session = URLSession(configuration: configuration, delegate: RelayDelegate(), delegateQueue: nil)
     }
 
     func cancel() {
@@ -60,7 +60,7 @@ final class AiClient {
                         body += line
                         if body.count > 500 { break }
                     }
-                    let detail = body.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let detail = body.replacingOccurrences(of: config.apiKey, with: "[已隐藏]").trimmingCharacters(in: .whitespacesAndNewlines)
                     await MainActor.run {
                         onError("接口返回 HTTP \(statusCode)：\(detail.isEmpty ? "无响应内容" : detail)")
                     }
@@ -78,7 +78,7 @@ final class AiClient {
 
                     if let error = object["error"] as? [String: Any],
                        let message = error["message"] as? String {
-                        await MainActor.run { onError("接口报错：\(message)") }
+                        await MainActor.run { onError("接口报错：" + message.replacingOccurrences(of: config.apiKey, with: "[已隐藏]")) }
                         return
                     }
 
@@ -98,12 +98,58 @@ final class AiClient {
 
     // MARK: - 内部工具
 
-    /// baseUrl 末尾补 /responses，去掉多余的斜杠。
-    static func endpoint(from baseUrl: String) -> URL? {
-        var text = baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
+    static func clean(_ raw: String) -> String {
+        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         while text.hasSuffix("/") { text.removeLast() }
-        return URL(string: text + "/responses")
+        return text
+    }
+
+    static func endpoint(from baseUrl: String) -> URL? {
+        let text = clean(baseUrl)
+        guard !text.contains(where: { $0.isWhitespace }),
+              let parts = URLComponents(string: text), let scheme = parts.scheme?.lowercased(),
+              ["https", "http"].contains(scheme), parts.host?.isEmpty == false,
+              parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
+              let url = parts.url else { return nil }
+        return url.appendingPathComponent("responses")
+    }
+
+    static func validate(_ preset: AiPreset, key: String) -> String? {
+        guard endpoint(from: preset.baseUrl) != nil else { return "请填写以 http:// 或 https:// 开头的地址，不含账号、查询参数或片段" }
+        guard !preset.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "请填写模型名" }
+        guard !key.isEmpty, !key.contains(where: { $0.isWhitespace || $0.isNewline }) else { return "请填写有效的 API Key，不能包含空格或换行" }
+        return nil
+    }
+
+    // MARK: - 仅检查草稿中的模型列表，不发送聊天内容
+
+    static func test(_ preset: AiPreset, key: String) async -> String {
+        if let issue = validate(preset, key: key) { return issue }
+        guard let endpoint = endpoint(from: preset.baseUrl) else { return "地址无效" }
+        var request = URLRequest(url: endpoint.deletingLastPathComponent().appendingPathComponent("models"), timeoutInterval: 15)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let session = URLSession(configuration: .ephemeral, delegate: RelayDelegate(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else { return "连接失败：没有收到 HTTP 响应" }
+            let code = http.statusCode
+            guard data.count <= 4_194_304 else { return "HTTP \(code)：模型列表过大，请核对地址" }
+            let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            guard (200...299).contains(code), let models = object?["data"] as? [[String: Any]] else {
+                let error = object?["error"] as? [String: Any]
+                let raw = (error?["message"] as? String) ?? (object?["message"] as? String) ?? String(decoding: data, as: UTF8.self)
+                let summary = raw.replacingOccurrences(of: key, with: "[已隐藏]").trimmingCharacters(in: .whitespacesAndNewlines)
+                let hint = [404, 405, 501].contains(code) || (200...299).contains(code) ? "；如不支持模型列表，请保存后在 AI 页发一条 hi 测试" : ""
+                return "连接失败 HTTP \(code)：\(summary.isEmpty ? "无响应内容" : String(summary.prefix(120)))\(hint)"
+            }
+            let found = models.contains { ($0["id"] as? String) == preset.model }
+            return "连接成功 HTTP \(code) · 共 \(models.count) 个模型 · " + (found ? "已找到所选模型" : "列表中未找到所选模型，请核对")
+        } catch let error as URLError where error.code == .appTransportSecurityRequiresSecureConnection {
+            return "iOS 阻止了明文请求，请改用 HTTPS。"
+        } catch { return "连接失败：\(error.localizedDescription)" }
     }
 
     static func requestBody(config: AiConfig, systemPrompt: String, messages: [AiMessage]) -> [String: Any] {
@@ -145,5 +191,14 @@ final class AiClient {
         }
 
         return nil
+    }
+}
+
+/// 不跟随中转站的自动跳转，避免密钥或对话转发到其他地址。
+private final class RelayDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
     }
 }

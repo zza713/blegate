@@ -1,5 +1,21 @@
 import Foundation
 
+// MARK: - 每台道闸独立保存一份已确认的开闸配置
+
+struct SavedGate: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var deviceIdentifier: String
+    var deviceName: String
+    var serviceUuid: String
+    var charUuid: String
+    var writeType: GateWriteType
+    var payloadHex: String
+    var createdAt = Date()
+    var lastUsedAt: Date? = nil
+    var isDefault = false
+}
+
 /// 本地偏好存储：备注、白名单、指令表、识别阈值、自动开闸参数、冷却时间。
 /// 全部走 UserDefaults（JSON 编码），指令表首次返回占位指令。
 final class PrefsStore {
@@ -13,6 +29,8 @@ final class PrefsStore {
         static let lastAutoAttempt = "blegate.lastAutoAttempt"
         static let trialCandidates = "blegate.trialCandidates"
         static let trialHit = "blegate.trialHit"
+        static let savedGates = "blegate.savedGates"
+        static let migrated = "blegate.savedGates.migrated"
     }
 
     private let defaults: UserDefaults
@@ -21,6 +39,30 @@ final class PrefsStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+    }
+
+    // MARK: - 已配道闸。删除最后一台后，旧记录也不会重新出现。
+
+    func savedGates() -> [SavedGate] {
+        let list = decode([SavedGate].self, from: Key.savedGates) ?? []
+        guard !defaults.bool(forKey: Key.migrated) else { return list }
+        if list.isEmpty, let hit = trialHit() {
+            let name = hit.deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let gate = SavedGate(name: name.isEmpty ? "我的道闸" : name,
+                                 deviceIdentifier: hit.deviceIdentifier.uppercased(), deviceName: hit.deviceName,
+                                 serviceUuid: hit.serviceUuid, charUuid: hit.charUuid,
+                                 writeType: hit.writeType, payloadHex: hit.payloadHex,
+                                 createdAt: hit.foundAt, isDefault: true)
+            saveGates([gate])
+            return [gate]
+        }
+        defaults.set(true, forKey: Key.migrated)
+        return list
+    }
+
+    func saveGates(_ list: [SavedGate]) {
+        encode(list, to: Key.savedGates)
+        defaults.set(true, forKey: Key.migrated)
     }
 
     // MARK: - 备注

@@ -65,7 +65,7 @@ blegate-ios/
 | 底部 Tab 5 **日志** | 最近 500 条，TX 蓝 / RX 绿 / ERR 红，清空 + 导出 |
 | 顶部栏右侧 **AI** | 打开「AI 调试助手」整屏 Sheet（设置 / 一键求助 / 清空） |
 
-底 Tab 正好 5 项，AI 入口放顶栏，**不占第 6 个 Tab**（安卓 v3 那个坑不再犯）。
+底部为「首页 / AI / 更多」。下文的控制、识别、调试、智能、日志和指令编辑均从「更多」进入。
 
 ---
 
@@ -88,8 +88,8 @@ blegate-ios/
 
 ## 3. AI key 填在哪 / 接口怎么走
 
-- **填在哪**：App 里进「AI」（顶栏右上角）→「设置」→ 三栏：接口地址（默认 `https://openminds.one/v1`，会自动补 `/responses`）、模型名（默认 `gpt-6.1-sol`）、**API Key**。填完点「保存」。
-- **存哪**：Key 走 **Keychain**（`Core/Keychain.swift`，service `com.dazha.blegate`，`kSecAttrAccessibleAfterFirstUnlock`），不写 UserDefaults 明文，**源码里没有任何 key / secret**，日志和对话内容里也不会带出去。设置页默认用 `SecureField` 遮罩，可点「显示」临时查看。
+- **填在哪**：首页齿轮或「AI → 设置」。填写预设名称、地址、模型名和密钥，点测试连接检查模型列表。保存后立即启用。
+- **存哪**：Key 走 **Keychain**（`Core/Keychain.swift`，service `com.dazha.blegate`，`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`（新建项目）），不写 UserDefaults 明文，**源码里没有任何 key / secret**，日志和对话内容里也不会带出去。设置页默认用 `SecureField` 遮罩，可点「显示」临时查看。
 - **请求格式**：`POST {baseUrl}/responses`，`stream: true`，body 字段 `model` / `instructions`（系统提示词）/ `input`（`[{role, content}]`），header `Authorization: Bearer <key>`，`Accept: text/event-stream`；超时 connect/write 30 秒、整体 180 秒。按 SSE 逐行解析 `data:`，识别 `response.output_text.delta`（也兼容 Chat Completions 的 `choices[0].delta.content`）。
 - **一键求助**：`AiContextBuilder` 会把蓝牙状态、扫描到的设备（标识 / 名称 / RSSI / 识别分 / 命中项 / 服务 / 厂商数据）、GATT 特征、指令表、阈值、最近 120 行日志整理成快照发给模型（上限 16000 字），后面跟一段固定提问模板。**快照里不含任何密钥。**
 

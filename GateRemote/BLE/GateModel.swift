@@ -21,6 +21,18 @@ final class GateModel: NSObject, ObservableObject {
     /// 本地设置（白名单 / 指令 / 阈值）变化后自增，用来触发界面刷新。
     @Published private(set) var revision = 0
     @Published var toast: String?
+    @Published private(set) var savedGates: [SavedGate] = []
+    @Published private(set) var homeStatus = ""
+    @Published private(set) var openingID: UUID?
+    @Published private(set) var setupError: String?
+    @Published private(set) var verifiedGate: SavedGate?
+    private var configuring = false
+    private var pendingGate: SavedGate?
+    private var findingTimer: Timer?
+    private var searchDeadline: TimeInterval = 0
+    private var reconnectID = UUID()
+    private var writingGate = false
+    private var homeSession: Bool { configuring || openingID != nil }
 
     let prefs = PrefsStore()
     let log = LogBus()
@@ -42,8 +54,8 @@ final class GateModel: NSObject, ObservableObject {
     private var writeTimer: Timer?
     private var toastTimer: Timer?
 
-    private var pendingWrite: (id: CBUUID, completion: ((Bool) -> Void)?)?
-    private var pendingServices: Set<CBUUID> = []
+    private var pendingWrite: (characteristic: CBCharacteristic, completion: ((Bool) -> Void)?)?
+    private var pendingServices: Set<ObjectIdentifier> = []
     private var reconnectAttempts = 0
     private var userInitiatedDisconnect = false
 
@@ -59,6 +71,7 @@ final class GateModel: NSObject, ObservableObject {
 
     override init() {
         super.init()
+        savedGates = prefs.savedGates()
         central = CBCentralManager(delegate: self,
                                    queue: .main,
                                    options: [CBCentralManagerOptionShowPowerAlertKey: true])
@@ -96,6 +109,221 @@ final class GateModel: NSObject, ObservableObject {
     var connectedDisplayName: String? {
         guard let peripheral = peripheral else { return nil }
         return displayName(for: peripheral)
+    }
+
+    // MARK: - 首页与配对（所有回调均在主队列）
+
+    var primaryGate: SavedGate? { savedGates.first(where: { $0.isDefault }) ?? savedGates.first }
+
+    private func store(_ gates: [SavedGate]) {
+        prefs.saveGates(gates)
+        savedGates = gates
+    }
+
+    func renameGate(_ id: UUID, to name: String) {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !homeSession, !clean.isEmpty, let i = savedGates.firstIndex(where: { $0.id == id }) else { return }
+        var gates = savedGates
+        gates[i].name = clean
+        store(gates)
+        homeStatus = ""
+    }
+
+    func makeDefault(_ id: UUID) {
+        guard !homeSession, savedGates.contains(where: { $0.id == id }) else { return }
+        store(savedGates.map { gate in
+            var copy = gate
+            copy.isDefault = gate.id == id
+            return copy
+        })
+    }
+
+    func deleteGate(_ gate: SavedGate) {
+        guard !homeSession, savedGates.contains(gate) else { return }
+        store(savedGates.filter { $0.id != gate.id })
+        if let profile = prefs.targets().first(where: { $0.identifier.uppercased() == gate.deviceIdentifier }) {
+            removeTarget(profile)
+        }
+        homeStatus = ""
+        notify("已删除道闸")
+    }
+
+    func beginSetup() {
+        guard openingID == nil else { return }
+        configuring = true
+        setupError = nil
+        verifiedGate = nil
+        pendingGate = nil
+        homeStatus = ""
+        disconnect()
+        stopScan()
+        if centralState == .poweredOn { rescan() }
+    }
+
+    func endSetup() {
+        guard configuring else { return }
+        stopScan()
+        disconnect()
+        pendingGate = nil
+        verifiedGate = nil
+        configuring = false
+    }
+
+    /// 连接用户选中的设备，随后由添加向导自动试写所有可写特征。
+    /// 手动指令编辑仍可作为备用入口，不能成为自动试写的前置条件。
+    func verify(_ device: BleDevice, replacing previous: SavedGate?) {
+        guard configuring, pendingGate == nil else { return }
+        stopScan()
+        guard centralState == .poweredOn else { setupError = bluetoothHint; return }
+        guard let uuid = UUID(uuidString: device.identifier), knownPeripherals[uuid] != nil,
+              device.features.connectable != false else { setupError = "设备不可连接，请靠近后重新搜索。"; return }
+        guard previous == nil || previous?.deviceIdentifier == device.identifier else {
+            setupError = "重新配对时请选原来的道闸。"; return
+        }
+        let existing = previous ?? savedGates.first(where: { $0.deviceIdentifier == device.identifier })
+        pendingGate = SavedGate(id: existing?.id ?? UUID(), name: existing?.name ?? device.displayName,
+                                deviceIdentifier: device.identifier, deviceName: device.name ?? "",
+                                serviceUuid: existing?.serviceUuid ?? "",
+                                charUuid: existing?.charUuid ?? "",
+                                writeType: existing?.writeType ?? .withResponse,
+                                payloadHex: existing?.payloadHex ?? "",
+                                createdAt: existing?.createdAt ?? Date(), lastUsedAt: existing?.lastUsedAt,
+                                isDefault: existing?.isDefault ?? false)
+        setupError = nil
+        connect(device)
+    }
+
+    /// 只接受本次自动试写、且确实来自当前连接设备的命中结果。
+    /// UUID、写入方式和字节全部来自 TrialHit；设备身份和名称来自当前选中的设备。
+    func acceptTrialHit(_ hit: TrialHit, for device: BleDevice) -> Bool {
+        guard configuring,
+              let pending = pendingGate,
+              pending.deviceIdentifier.caseInsensitiveCompare(device.identifier) == .orderedSame,
+              isConnected,
+              connectedIdentifier?.caseInsensitiveCompare(device.identifier) == .orderedSame,
+              hit.deviceIdentifier.caseInsensitiveCompare(device.identifier) == .orderedSame,
+              Hex.isValid(hit.payloadHex),
+              gattRows.contains(where: {
+                  $0.writable && $0.serviceUuid.caseInsensitiveCompare(hit.serviceUuid) == .orderedSame
+                      && $0.charUuid.caseInsensitiveCompare(hit.charUuid) == .orderedSame
+              }) else { return false }
+
+        let currentName = device.name ?? device.displayName
+        verifiedGate = SavedGate(id: pending.id,
+                                 name: pending.name,
+                                 deviceIdentifier: device.identifier.uppercased(),
+                                 deviceName: currentName,
+                                 serviceUuid: hit.serviceUuid,
+                                 charUuid: hit.charUuid,
+                                 writeType: hit.writeType,
+                                 payloadHex: hit.payloadHex,
+                                 createdAt: pending.createdAt,
+                                 lastUsedAt: pending.lastUsedAt,
+                                 isDefault: pending.isDefault)
+        pendingGate = nil
+        setupError = nil
+        log.add("INFO", "添加向导自动试写命中：\(hit.payloadHex) → \(hit.charUuid)", device: device.identifier)
+        return true
+    }
+
+    func saveVerified(_ device: BleDevice, name: String) -> Bool {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard configuring, var gate = verifiedGate, gate.deviceIdentifier.caseInsensitiveCompare(device.identifier) == .orderedSame, !clean.isEmpty else { return false }
+        gate.name = clean
+        store([gate] + savedGates.filter { $0.id != gate.id })
+        markTarget(device, preferredCharacteristic: gate.charUuid)
+        notify("已保存「\(clean)」")
+        return true
+    }
+
+    /// 只由首页的二次确认发起。只接受本轮新广播，超时后清除意图。
+    func openGate(_ gate: SavedGate) {
+        guard !homeSession, savedGates.contains(gate) else { return }
+        guard centralState == .poweredOn else { homeStatus = bluetoothHint; notify(homeStatus); return }
+        guard pendingWrite == nil else { homeStatus = "有指令正在发送，请稍后再试"; notify(homeStatus); return }
+        openingID = gate.id
+        pendingGate = gate
+        homeStatus = "\(gate.name) · 正在找闸…"
+        if isConnected, connectedIdentifier == gate.deviceIdentifier {
+            stopScan()
+            checkGateConfiguration()
+            return
+        }
+        disconnect()
+        rescan()
+        searchDeadline = ProcessInfo.processInfo.systemUptime + 15
+        findingTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: false) { [weak self] _ in
+            self?.endOperation("没找到这台闸，靠近一点再试")
+        }
+    }
+
+    func cancelOpening() {
+        guard openingID != nil else { return }
+        endOperation(writingGate ? "已提交指令，结果未知，请查看闸杆" : "已取消开闸")
+    }
+
+    private func endOperation(_ message: String, sent: Bool = false) {
+        guard let gate = pendingGate else { return }
+        findingTimer?.invalidate()
+        findingTimer = nil
+        pendingGate = nil
+        writingGate = false
+        stopScan()
+        disconnect()
+        if configuring {
+            setupError = message
+            return
+        }
+        openingID = nil
+        if sent {
+            var updated = gate
+            updated.lastUsedAt = Date()
+            store([updated] + savedGates.filter { $0.id != updated.id })
+        }
+        homeStatus = "\(gate.name) · \(message)"
+        notify(message)
+    }
+
+    private func checkGateConfiguration() {
+        guard let gate = pendingGate, !writingGate else { return }
+        let required: CBCharacteristicProperties = gate.writeType == .withResponse ? .write : .writeWithoutResponse
+        guard let target = peripheral, target.state == .connected, isConnected,
+              target.identifier.uuidString == gate.deviceIdentifier,
+              let data = Hex.parse(gate.payloadHex) else { endOperation("连接或配置无效，请重新配对"); return }
+        // 系统可能将标准蓝牙长标识缩成 16 位或 32 位，统一展开后再严格匹配。
+        func canonical(_ value: String) -> String {
+            let text = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+            if (text.count == 4 || text.count == 8) && text.allSatisfy({ $0.isHexDigit }) {
+                return (text.count == 4 ? "0000" : "") + text + "-0000-1000-8000-00805F9B34FB"
+            }
+            return text
+        }
+        let matches = (target.services ?? []).filter { canonical($0.uuid.uuidString) == canonical(gate.serviceUuid) }
+            .flatMap { $0.characteristics ?? [] }.filter { canonical($0.uuid.uuidString) == canonical(gate.charUuid) }
+        guard matches.count == 1, let characteristic = matches.first, characteristic.properties.contains(required),
+              writableRows.contains(where: { $0.characteristic === characteristic }),
+              data.count <= target.maximumWriteValueLength(for: gate.writeType == .withResponse ? .withResponse : .withoutResponse) else {
+            endOperation("配置与设备不匹配，请核对厂家提供的开闸指令。")
+            return
+        }
+        if configuring {
+            pendingGate = nil
+            var checked = gate
+            checked.serviceUuid = writableRows.first(where: { $0.characteristic === characteristic })?.serviceUuid ?? gate.serviceUuid
+            checked.charUuid = characteristic.uuid.uuidString
+            verifiedGate = checked
+            disconnect()
+            return
+        }
+        guard openingID == gate.id, pendingWrite == nil,
+              gate.writeType == .withResponse || target.canSendWriteWithoutResponse else {
+            endOperation("设备正忙，稍后再试"); return
+        }
+        writingGate = true
+        homeStatus = "\(gate.name) · 正在发送…"
+        write(data, to: characteristic, type: gate.writeType) { [weak self] ok in
+            self?.endOperation(ok ? "已发送，请查看闸杆" : "发送未确认，请查看闸杆", sent: ok)
+        }
     }
 
     // MARK: - 扫描
@@ -168,6 +396,7 @@ final class GateModel: NSObject, ObservableObject {
     }
 
     func disconnect(silent: Bool = false) {
+        reconnectID = UUID()
         connectTimer?.invalidate()
         connectTimer = nil
         writeTimer?.invalidate()
@@ -208,6 +437,7 @@ final class GateModel: NSObject, ObservableObject {
         connectTimer = Timer.scheduledTimer(withTimeInterval: connectTimeout, repeats: false) { [weak self] _ in
             guard let self = self else { return }
             self.log.add("ERR", "连接或服务发现超时，断开", device: target.identifier.uuidString)
+            if self.pendingGate != nil { self.endOperation("连接超时，请靠近后重试"); return }
             self.notify("连接超时，已断开")
             self.disconnect()
         }
@@ -235,8 +465,10 @@ final class GateModel: NSObject, ObservableObject {
         statusText = "重连中（第 \(attempt)/\(maxReconnectAttempts) 次）"
         log.add("INFO", "2 秒后尝试第 \(attempt)/\(maxReconnectAttempts) 次自动重连", device: uuid.uuidString)
 
+        let request = reconnectID
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            guard let self = self, !self.userInitiatedDisconnect, let central = self.central else { return }
+            guard let self = self, self.reconnectID == request, !self.homeSession,
+                  !self.userInitiatedDisconnect, let central = self.central else { return }
             self.peripheral = target
             target.delegate = self
             central.connect(target, options: nil)
@@ -372,11 +604,11 @@ final class GateModel: NSObject, ObservableObject {
             return
         }
 
-        pendingWrite = (characteristic.uuid, completion)
+        pendingWrite = (characteristic, completion)
         writeTimer?.invalidate()
         writeTimer = Timer.scheduledTimer(withTimeInterval: operationTimeout, repeats: false) { [weak self] _ in
             guard let self = self, let pending = self.pendingWrite else { return }
-            self.log.add("ERR", "写入超时（\(pending.id.uuidString.uppercased())），未收到设备响应")
+            self.log.add("ERR", "写入超时（\(pending.characteristic.uuid.uuidString.uppercased())），未收到设备响应")
             self.notify("写入超时，未收到设备响应")
             self.pendingWrite = nil
             pending.completion?(false)
@@ -515,6 +747,7 @@ final class GateModel: NSObject, ObservableObject {
     // MARK: - 靠近自动开闸
 
     private func checkSmart(_ device: BleDevice) {
+        guard !homeSession else { return }
         let config = prefs.smart()
         if previousSmart != config {
             previousSmart = config
@@ -577,6 +810,8 @@ extension GateModel: CBCentralManagerDelegate {
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         centralState = central.state
+        if central.state != .poweredOn, pendingGate != nil { endOperation(bluetoothHint) }
+        if central.state == .poweredOn, configuring, pendingGate == nil, verifiedGate == nil, setupError == nil { rescan() }
         switch central.state {
         case .poweredOn:
             log.add("INFO", "蓝牙已就绪")
@@ -600,12 +835,29 @@ extension GateModel: CBCentralManagerDelegate {
                         didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any],
                         rssi RSSI: NSNumber) {
+        guard isScanning else { return }
         handleDiscovery(peripheral, advertisementData: advertisementData, rssi: RSSI.intValue)
+        if findingTimer != nil, let gate = pendingGate, peripheral.identifier.uuidString == gate.deviceIdentifier,
+           let device = devices.first(where: { $0.identifier == gate.deviceIdentifier }) {
+            guard ProcessInfo.processInfo.systemUptime < searchDeadline else {
+                endOperation("没找到这台闸，靠近一点再试")
+                return
+            }
+            findingTimer?.invalidate()
+            findingTimer = nil
+            homeStatus = "\(gate.name) · 正在连接…"
+            connect(device)
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        connectTimer?.invalidate()
-        connectTimer = nil
+        guard self.peripheral === peripheral else { return }
+        if let gate = pendingGate {
+            if !configuring { homeStatus = "\(gate.name) · 正在核对设备…" }
+        } else {
+            connectTimer?.invalidate()
+            connectTimer = nil
+        }
         reconnectAttempts = 0
         isConnecting = false
         statusText = "已连接，正在发现服务…"
@@ -614,6 +866,8 @@ extension GateModel: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        guard self.peripheral === peripheral else { return }
+        if pendingGate != nil { endOperation("连接失败，请靠近后重试"); return }
         connectTimer?.invalidate()
         connectTimer = nil
         isConnecting = false
@@ -625,6 +879,8 @@ extension GateModel: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        guard self.peripheral === peripheral else { return }
+        if pendingGate != nil { endOperation(writingGate ? "连接断开，结果未知，请查看闸杆" : "连接断开，请靠近后重试"); return }
         connectTimer?.invalidate()
         connectTimer = nil
         pollTimer?.invalidate()
@@ -658,6 +914,8 @@ extension GateModel: CBCentralManagerDelegate {
 extension GateModel: CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard self.peripheral === peripheral else { return }
+        if pendingGate != nil, error != nil { endOperation("无法读取设备信息，请重试"); return }
         let identifier = peripheral.identifier.uuidString
         if let error = error {
             log.add("ERR", "服务发现失败：\(error.localizedDescription)", device: identifier)
@@ -666,7 +924,7 @@ extension GateModel: CBPeripheralDelegate {
         }
 
         let services = peripheral.services ?? []
-        pendingServices = Set(services.map { $0.uuid })
+        pendingServices = Set(services.map { ObjectIdentifier($0) })
         notifying.removeAll()
         gattRows.removeAll()
 
@@ -684,8 +942,9 @@ extension GateModel: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        guard self.peripheral === peripheral, pendingServices.remove(ObjectIdentifier(service)) != nil else { return }
+        if pendingGate != nil, error != nil { endOperation("读取设备能力失败，请重试"); return }
         let identifier = peripheral.identifier.uuidString
-        pendingServices.remove(service.uuid)
 
         if let error = error {
             log.add("ERR", "特征发现失败（\(service.uuid.uuidString.uppercased())）：\(error.localizedDescription)", device: identifier)
@@ -706,6 +965,7 @@ extension GateModel: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard self.peripheral === peripheral, pendingWrite?.characteristic === characteristic else { return }
         let identifier = peripheral.identifier.uuidString
         let charUuid = characteristic.uuid.uuidString.uppercased()
         if let error = error {
@@ -718,9 +978,7 @@ extension GateModel: CBPeripheralDelegate {
         writeTimer = nil
         let pending = pendingWrite
         pendingWrite = nil
-        if pending?.id == characteristic.uuid {
-            pending?.completion?(error == nil)
-        }
+        pending?.completion?(error == nil)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
@@ -752,6 +1010,7 @@ extension GateModel: CBPeripheralDelegate {
     }
 
     func peripheral(_ peripheral: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
+        guard self.peripheral === peripheral else { return }
         let identifier = peripheral.identifier.uuidString
         if let error = error {
             log.add("ERR", "读取 RSSI 失败：\(error.localizedDescription)", device: identifier)
@@ -859,11 +1118,15 @@ private extension GateModel {
 
     func finishDiscovery() {
         guard let peripheral = peripheral else { return }
+        connectTimer?.invalidate()
+        connectTimer = nil
         isConnected = true
         isConnecting = false
         statusText = "已连接：\(displayName(for: peripheral))"
         log.add("INFO", "服务发现完成，共 \(gattRows.count) 个特征", device: peripheral.identifier.uuidString)
-        startRssiPolling()
+        if pendingGate != nil {
+            if configuring { startRssiPolling() } else { checkGateConfiguration() }
+        } else { startRssiPolling() }
     }
 
     func startRssiPolling() {

@@ -108,7 +108,7 @@ struct ConsoleView: View {
         }
         .listStyle(.insetGrouped)
         .sheet(isPresented: $showCommandEditor) {
-            CommandEditorView(model: model)
+            NavigationStack { CommandEditorView(model: model) }
         }
         .sheet(isPresented: $showTrialWrite) {
             TrialWriteView(model: model)
@@ -139,7 +139,7 @@ struct CommandEditorView: View {
     @State private var list: [CommandSpec] = []
 
     var body: some View {
-        NavigationStack {
+        Group {
             List {
                 Section {
                     Text("下面四条都是**占位值**，跟真实道闸无关。请照自家道闸的文档，把服务 UUID、特征 UUID、写入方式、指令字节改成真实值；改完去「调试」页对着枚举出来的特征核对一遍。")
