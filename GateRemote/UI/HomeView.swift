@@ -223,9 +223,24 @@ private struct GateSetupView: View {
     }
 
     private var nearby: [BleDevice] {
-        model.devices.filter { previous == nil || $0.identifier == previous?.deviceIdentifier }
-            .filter { !$0.excluded && (findingGate || !reasons($0).isEmpty) }
-            .sorted { $0.smoothRssi == $1.smoothRssi ? $0.identifier < $1.identifier : $0.smoothRssi > $1.smoothRssi }
+        let candidates = model.devices.filter { previous == nil || $0.identifier == previous?.deviceIdentifier }
+            .filter { !$0.excluded && !reasons($0).isEmpty }
+        guard findingGate, !model.proximityResults.isEmpty else {
+            return candidates.sorted { $0.smoothRssi == $1.smoothRssi ? $0.identifier < $1.identifier : $0.smoothRssi > $1.smoothRssi }
+        }
+        let ranks = Dictionary(uniqueKeysWithValues: model.proximityResults.enumerated().map { ($0.element.identifier, $0.offset) })
+        return candidates.sorted {
+            let left = ranks[$0.identifier]
+            let right = ranks[$1.identifier]
+            if let left = left, let right = right, left != right { return left < right }
+            if left != nil { return true }
+            if right != nil { return false }
+            return $0.smoothRssi == $1.smoothRssi ? $0.identifier < $1.identifier : $0.smoothRssi > $1.smoothRssi
+        }
+    }
+
+    private func proximityResult(for device: BleDevice) -> ProximityResult? {
+        model.proximityResults.first { $0.identifier == device.identifier }
     }
 
     private var otherDevices: [BleDevice] {
@@ -270,14 +285,19 @@ private struct GateSetupView: View {
                     if model.proximitySecondsRemaining == 0 && model.proximityPhase == .complete && model.proximityResults.isEmpty {
                         Button("开始近处测量") { model.startProximityApproach() }
                     }
-                    if !model.proximityResults.isEmpty { Text("最可能是：\(model.proximityResults.first.flatMap { id in model.devices.first { $0.identifier == id.identifier } }?.displayName ?? "未找到")").foregroundColor(.accentColor) }
+                    if let result = model.proximityResults.first,
+                       let device = model.devices.first(where: { $0.identifier == result.identifier }) {
+                        Text("最可能是：\(device.displayName)").foregroundColor(.accentColor)
+                    }
                     Button("取消查找", role: .cancel) { findingGate = false; model.cancelProximitySearch() }
                 }
             }
             Section("疑似道闸") {
                 ForEach(devices) { device in
                     let tags = reasons(device)
-                    let closest = device.identifier == devices.first?.identifier
+                    let result = findingGate ? proximityResult(for: device) : nil
+                    let isBestMatch = result != nil && result?.identifier == model.proximityResults.first?.identifier
+                    let closest = !findingGate && device.identifier == devices.first?.identifier
                     let summary = tags + (closest ? ["离你最近，大概率是它"] : [])
                     Button {
                         chosen = device
@@ -289,9 +309,20 @@ private struct GateSetupView: View {
                                 Spacer()
                                 Text(device.rssi == 127 ? "信号未知" : "\(String(repeating: "▮", count: signalBars(device.smoothRssi)))  \(distanceLabel(device.smoothRssi)) · \(device.smoothRssi) dBm \(device.trend)").font(.footnote.monospacedDigit())
                             }
-                            Text("标识 \(device.identifierShort) · " + (summary.isEmpty ? "请核对设备标签" : summary.joined(separator: " · ")))
+                            if let result = result {
+                                Text(result.appearedDuringApproach
+                                     ? "新出现 · 最终 \(result.finalRSSI) dBm"
+                                     : "涨了 \(result.rise) dB · 最终 \(result.finalRSSI) dBm")
+                                    .font(.subheadline.weight(.semibold)).foregroundColor(isBestMatch ? .accentColor : .secondary)
+                            }
+                            let proximityTag = isBestMatch ? ["最可能是它"] : []
+                            Text("标识 \(device.identifierShort) · " + (summary + proximityTag).joined(separator: " · "))
                                 .font(.caption).foregroundColor(.secondary)
-                        }.foregroundColor(tags.isEmpty ? Color.primary : Color.accentColor)
+                        }.foregroundColor(isBestMatch || !tags.isEmpty ? Color.accentColor : Color.primary)
+                            .padding(.vertical, 4)
+                            .padding(.horizontal, isBestMatch ? 8 : 0)
+                            .background(isBestMatch ? Color.accentColor.opacity(0.12) : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 10))
                     }.disabled(model.centralState != .poweredOn)
                     .contextMenu { Button("排除此设备", role: .destructive) { model.setExcluded(true, identifier: device.identifier) } }
                 }
