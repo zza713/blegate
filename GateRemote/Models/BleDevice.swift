@@ -37,6 +37,7 @@ struct BleDevice: Identifiable {
     var verdict: DeviceVerdict = .unknown
     var score: Int = 0
     var reasons: [String] = []
+    var excluded = false
 
     var id: String { identifier }
 

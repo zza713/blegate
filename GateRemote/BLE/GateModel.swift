@@ -58,6 +58,21 @@ final class GateModel: NSObject, ObservableObject {
     private var pendingServices: Set<ObjectIdentifier> = []
     private var reconnectAttempts = 0
     private var userInitiatedDisconnect = false
+    private(set) var proximityPhase: ProximityPhase = .idle
+    private var proximityBaseline: [String: Int] = [:]
+    private var proximitySamples: [String: [Int]] = [:]
+    private var proximityTimer: Timer?
+    @Published private(set) var proximitySecondsRemaining = 0
+    @Published private(set) var proximityResults: [ProximityResult] = []
+
+    enum ProximityPhase { case idle, baseline, approach, complete }
+    struct ProximityResult: Identifiable {
+        let identifier: String
+        let rise: Int
+        let finalRSSI: Int
+        let appearedDuringApproach: Bool
+        var id: String { identifier }
+    }
 
     private var autoCounts: [String: Int] = [:]
     private var autoSampleTimes: [String: Date] = [:]
@@ -161,12 +176,76 @@ final class GateModel: NSObject, ObservableObject {
     }
 
     func endSetup() {
+        cancelProximitySearch()
         guard configuring else { return }
         stopScan()
         disconnect()
         pendingGate = nil
         verifiedGate = nil
         configuring = false
+    }
+
+    func setExcluded(_ excluded: Bool, identifier: String) {
+        prefs.setExcluded(excluded, identifier: identifier)
+        if let index = devices.firstIndex(where: { $0.identifier == identifier }) {
+            devices[index].excluded = excluded
+        }
+    }
+
+    func startProximityBaseline() {
+        guard centralState == .poweredOn else { notify(bluetoothHint); return }
+        proximityBaseline.removeAll()
+        proximitySamples.removeAll()
+        proximityResults.removeAll()
+        proximityPhase = .baseline
+        runProximityWindow()
+    }
+
+    func startProximityApproach() {
+        guard proximityPhase == .complete else { return }
+        proximitySamples.removeAll()
+        proximityPhase = .approach
+        runProximityWindow()
+    }
+
+    func cancelProximitySearch() {
+        proximityTimer?.invalidate()
+        proximityTimer = nil
+        if proximityPhase == .baseline || proximityPhase == .approach { proximityPhase = .idle }
+        proximitySecondsRemaining = 0
+        if configuring && centralState == .poweredOn && !isScanning { rescan() }
+    }
+
+    private func runProximityWindow() {
+        rescan()
+        proximitySecondsRemaining = 10
+        proximityTimer?.invalidate()
+        proximityTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] timer in
+            guard let self = self else { timer.invalidate(); return }
+            self.proximitySecondsRemaining -= 1
+            if self.proximitySecondsRemaining <= 0 {
+                timer.invalidate()
+                self.stopScan()
+                if self.proximityPhase == .baseline {
+                    self.proximityBaseline = self.proximitySamples.mapValues { values in
+                        values.sorted()[values.count / 2]
+                    }
+                    self.proximityPhase = .complete
+                } else if self.proximityPhase == .approach {
+                    self.proximityResults = self.proximitySamples.map { identifier, values in
+                        let final = values.sorted()[values.count / 2]
+                        let old = self.proximityBaseline[identifier]
+                        return ProximityResult(identifier: identifier, rise: old.map { final - $0 } ?? 0,
+                                               finalRSSI: final, appearedDuringApproach: old == nil)
+                    }.sorted {
+                        let left = $0.rise * 2 + $0.finalRSSI
+                        let right = $1.rise * 2 + $1.finalRSSI
+                        return left == right ? $0.identifier < $1.identifier : left > right
+                    }
+                    self.proximityPhase = .complete
+                }
+            }
+        }
     }
 
     /// 连接用户选中的设备，随后由添加向导自动试写所有可写特征。
@@ -1087,6 +1166,7 @@ private extension GateModel {
 
         var device = devices.first(where: { $0.identifier == identifier }) ?? BleDevice(identifier: identifier)
         device.name = features.name ?? device.name
+        device.excluded = prefs.excludedDevices().contains(identifier)
         device.features = features
         device.rssi = rssi
         device.smoothRssi = smooth.smooth
@@ -1095,6 +1175,9 @@ private extension GateModel {
         device.remark = prefs.remark(for: identifier)
         identify(&device)
         upsert(device)
+        if proximityPhase == .baseline || proximityPhase == .approach {
+            proximitySamples[identifier, default: []].append(device.smoothRssi)
+        }
 
         log.add("INFO", "扫描 \(device.displayName)（\(device.identifierShort)）RSSI \(rssi) dBm，平滑 \(smooth.smooth) \(smooth.trend)")
         checkSmart(device)

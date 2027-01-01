@@ -160,6 +160,9 @@ private struct GateSetupView: View {
     @State private var started = false
     @State private var trialPresented = false
     @State private var trialStarted = false
+    @State private var showOtherDevices = false
+    @State private var showExcludedDevices = false
+    @State private var findingGate = false
     private var step: Int { chosen == nil ? 1 : (model.verifiedGate == nil ? 2 : 3) }
 
     var body: some View {
@@ -207,6 +210,12 @@ private struct GateSetupView: View {
         if model.prefs.isTarget(identifier: device.identifier) { labels.append("已在白名单") }
         let text = (device.name ?? device.displayName).lowercased()
         if ["gate", "道闸", "车牌", "蓝牙", "u-rf"].contains(where: { text.contains($0) }) { labels.append("名称像道闸") }
+        let moduleName = ["ble", "uart", "spp", "hc-", "hm-", "jdy", "at-"].contains { text.contains($0) }
+        if moduleName && device.features.connectable == true { labels.append("可连接串口模块") }
+        let serialServices = ["FFE0", "FFE1", "FFF0", "FFF1", "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"]
+        if device.features.serviceUuids.contains(where: { uuid in serialServices.contains { uuid.uppercased().contains($0) } }) {
+            labels.append("蓝牙串口服务")
+        }
         if device.verdict != .unknown || device.score >= model.prefs.identifyConfig().scoreCandidate {
             labels.append("符合识别规则（\(device.score) 分）")
         }
@@ -214,17 +223,34 @@ private struct GateSetupView: View {
     }
 
     private var nearby: [BleDevice] {
-        model.devices.filter { previous == nil || $0.identifier == previous?.deviceIdentifier }.sorted { a, b in
-            let left = !reasons(a).isEmpty, right = !reasons(b).isEmpty
-            if left != right { return left }
-            if a.rssi == b.rssi { return a.identifier < b.identifier }
-            return (a.rssi == 127 ? -128 : a.rssi) > (b.rssi == 127 ? -128 : b.rssi)
-        }
+        model.devices.filter { previous == nil || $0.identifier == previous?.deviceIdentifier }
+            .filter { !$0.excluded && (findingGate || !reasons($0).isEmpty) }
+            .sorted { $0.smoothRssi == $1.smoothRssi ? $0.identifier < $1.identifier : $0.smoothRssi > $1.smoothRssi }
+    }
+
+    private var otherDevices: [BleDevice] {
+        model.devices.filter { previous == nil || $0.identifier == previous?.deviceIdentifier }
+            .filter { !$0.excluded && reasons($0).isEmpty }
+            .sorted { $0.smoothRssi > $1.smoothRssi }
+    }
+
+    private var excludedDevices: [BleDevice] { model.devices.filter(\.excluded) }
+
+    private func distanceLabel(_ rssi: Int) -> String {
+        if rssi >= -55 { return "很近" }
+        if rssi >= -72 { return "较近" }
+        return "较远"
+    }
+
+    private func signalBars(_ rssi: Int) -> Int {
+        if rssi >= -55 { return 4 }
+        if rssi >= -65 { return 3 }
+        if rssi >= -75 { return 2 }
+        return 1
     }
 
     private var picker: some View {
         let devices = nearby
-        let best = devices.map(\.rssi).filter { $0 != 127 }.max()
         return Group {
             Section {
                 Text("站在闸机旁，核对设备标签，只选自己有权使用的道闸。信号强弱仅供参考。")
@@ -233,12 +259,26 @@ private struct GateSetupView: View {
                 else if model.isScanning { HStack { ProgressView(); Text("正在搜索附近设备…") } }
                 else if devices.isEmpty { Text("没找到这台闸，靠近一点再试") }
                 Button("重新搜索") { model.beginSetup() }
+                Button("帮我找闸") { findingGate = true; model.startProximityBaseline() }
                 Button("填写厂家提供的开闸指令") { go(.commands) }
             }
-            Section("附近设备") {
+            if findingGate {
+                Section("靠近识别") {
+                    Text(model.proximitySecondsRemaining > 0
+                         ? (model.proximityPhase == .baseline ? "第 1 步：在离闸机几米处保持不动，记录 10 秒基线（剩余 \(model.proximitySecondsRemaining) 秒）。" : "第 2 步：走到闸机旁保持不动，测量 10 秒（剩余 \(model.proximitySecondsRemaining) 秒）。")
+                         : (model.proximityPhase == .complete && model.proximityResults.isEmpty ? "基线已记录。现在走到闸机旁，再测一次。" : "按信号涨幅与最终强度综合排序；基线没出现的设备按新出现处理。"))
+                    if model.proximitySecondsRemaining == 0 && model.proximityPhase == .complete && model.proximityResults.isEmpty {
+                        Button("开始近处测量") { model.startProximityApproach() }
+                    }
+                    if !model.proximityResults.isEmpty { Text("最可能是：\(model.proximityResults.first.flatMap { id in model.devices.first { $0.identifier == id.identifier } }?.displayName ?? "未找到")").foregroundColor(.accentColor) }
+                    Button("取消查找", role: .cancel) { findingGate = false; model.cancelProximitySearch() }
+                }
+            }
+            Section("疑似道闸") {
                 ForEach(devices) { device in
                     let tags = reasons(device)
-                    let summary = tags + (device.rssi == best ? ["信号最强"] : [])
+                    let closest = device.identifier == devices.first?.identifier
+                    let summary = tags + (closest ? ["离你最近，大概率是它"] : [])
                     Button {
                         chosen = device
                         model.verify(device, replacing: previous)
@@ -247,15 +287,38 @@ private struct GateSetupView: View {
                             HStack {
                                 Text(device.displayName).font(.headline)
                                 Spacer()
-                                Text(device.rssi == 127 ? "信号未知" : device.rssiText).font(.footnote.monospacedDigit())
+                                Text(device.rssi == 127 ? "信号未知" : "\(String(repeating: "▮", count: signalBars(device.smoothRssi)))  \(distanceLabel(device.smoothRssi)) · \(device.smoothRssi) dBm \(device.trend)").font(.footnote.monospacedDigit())
                             }
                             Text("标识 \(device.identifierShort) · " + (summary.isEmpty ? "请核对设备标签" : summary.joined(separator: " · ")))
                                 .font(.caption).foregroundColor(.secondary)
                         }.foregroundColor(tags.isEmpty ? Color.primary : Color.accentColor)
                     }.disabled(model.centralState != .poweredOn)
+                    .contextMenu { Button("排除此设备", role: .destructive) { model.setExcluded(true, identifier: device.identifier) } }
+                }
+            }
+            if !otherDevices.isEmpty {
+                Section("其他蓝牙设备（\(otherDevices.count) 台）") {
+                    DisclosureGroup("展开查看", isExpanded: $showOtherDevices) {
+                        ForEach(otherDevices) { device in deviceRow(device) }
+                    }
+                }
+            }
+            if !excludedDevices.isEmpty {
+                Section("已排除（\(excludedDevices.count) 台）") {
+                    DisclosureGroup("查看并恢复", isExpanded: $showExcludedDevices) {
+                        ForEach(excludedDevices) { device in
+                            HStack { Text(device.displayName); Spacer(); Button("取消排除") { model.setExcluded(false, identifier: device.identifier) } }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    private func deviceRow(_ device: BleDevice) -> some View {
+        Button { chosen = device; model.verify(device, replacing: previous) } label: {
+            HStack { Text(device.displayName); Spacer(); Text("\(device.smoothRssi) dBm \(device.trend)").font(.caption.monospacedDigit()) }
+        }.contextMenu { Button("排除此设备", role: .destructive) { model.setExcluded(true, identifier: device.identifier) } }
     }
 
     @ViewBuilder private func verification(_ device: BleDevice) -> some View {

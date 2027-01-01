@@ -30,6 +30,7 @@ final class PrefsStore {
         static let trialCandidates = "blegate.trialCandidates"
         static let trialHit = "blegate.trialHit"
         static let savedGates = "blegate.savedGates"
+        static let excludedDevices = "blegate.excludedDevices"
         static let migrated = "blegate.savedGates.migrated"
     }
 
@@ -84,6 +85,16 @@ final class PrefsStore {
             map[identifier] = trimmed
         }
         encode(map, to: Key.remarks)
+    }
+
+    func excludedDevices() -> Set<String> {
+        Set(defaults.stringArray(forKey: Key.excludedDevices) ?? [])
+    }
+
+    func setExcluded(_ excluded: Bool, identifier: String) {
+        var values = excludedDevices()
+        if excluded { values.insert(identifier) } else { values.remove(identifier) }
+        defaults.set(Array(values).sorted(), forKey: Key.excludedDevices)
     }
 
     // MARK: - 白名单（自家道闸档案）
