@@ -239,7 +239,7 @@ private struct GateSetupView: View {
         }
     }
 
-    private func proximityResult(for device: BleDevice) -> ProximityResult? {
+    private func proximityResult(for device: BleDevice) -> GateModel.ProximityResult? {
         model.proximityResults.first { $0.identifier == device.identifier }
     }
 
@@ -293,7 +293,7 @@ private struct GateSetupView: View {
                 }
             }
             Section("疑似道闸") {
-                ForEach(devices) { device in
+                ForEach(devices, id: \.identifier) { device in
                     let tags = reasons(device)
                     let result = findingGate ? proximityResult(for: device) : nil
                     let isBestMatch = result != nil && result?.identifier == model.proximityResults.first?.identifier
